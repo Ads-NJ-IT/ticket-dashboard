@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.7.1
+// @version      1.7.2
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -244,7 +244,7 @@
       status("Reading the triage rules…"); var rules = await loadRules();
       if (kind === "learn") return await learn(rules);
       status("Pulling the unassigned queue…");
-      var q = await queue("agent_id:null AND status:2"), last = get(LASTRUN);
+      var q = await queue("agent_id:null AND status:2"), last = get(LASTRUN), queueSize = q.length;
       if (kind === "quick" && last) q = q.filter(function (t) { return Date.parse(t.created_at) > last || workHours(t.created_at) > 4; });
       if (!q.length) { status(kind === "quick" ? "Nothing new since the last run, and nothing open more than 4 hours." : "The unassigned queue is empty."); return; }
       var tickets = [];
@@ -264,9 +264,11 @@
       secs = arrange(secs);
       var missed = tickets.filter(function (t) { return !placed[t.id]; });
       if (missed.length) secs.push({ name: "Not placed by Claude (check these)", tickets: missed.map(function (t) { return { id: t.id, who: t.requester || "", created: t.created, summary: t.subject, kind: "assign", tech: "", priority: "", why: "Claude skipped it", note: "" }; }) });
-      var data = { kind: kind, at: new Date().toISOString(), summary: tickets.length + " in queue, " + (tickets.length - missed.length) + " placed", sections: secs };
+      var nOld = tickets.filter(function (t) { return t.age_working_hours > 4; }).length;
+      var data = { kind: kind, at: new Date().toISOString(), since: kind === "quick" ? last : null, pulled: tickets.length, queue: queueSize, old: nOld, secs: Math.round((Date.now() - started) / 1000),
+        summary: tickets.length + " pulled, " + (tickets.length - missed.length) + " placed", sections: secs };
       set(CACHE, data); set(LASTRUN, Date.now()); skipped = {}; draw(data);
-      status((kind === "quick" ? "Quick pass" : "Full run") + " done in " + Math.round((Date.now() - started) / 1000) + "s · " + data.summary + cost(res.usage));
+      status(runLine(data) + cost(res.usage));
     } catch (e) { status(String(e.message || e), true); }
     finally { busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; var g = b.querySelector(".go"); if (g) g.innerHTML = "Run now &rarr;"; }); sidebar(); }
   }
@@ -290,6 +292,15 @@
     [8, 9].forEach(function (k) { buckets[k].tickets.sort(function (a, b) { return Date.parse(a.created) - Date.parse(b.created); }); });
     return buckets.filter(function (b) { return b.tickets.length; });
   }
+  function clock(t) { return new Date(t).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }); }
+  function runLine(d) {
+    var day = new Date(d.at).toLocaleDateString("en-US", { timeZone: "America/New_York" }) === new Date().toLocaleDateString("en-US", { timeZone: "America/New_York" }) ? "" : when(d.at).split(" ")[0] + " ";
+    var head = (d.kind === "quick" ? "Quick pass" : "Full run") + " at " + day + clock(d.at);
+    var what = d.kind === "quick"
+      ? (d.since ? "pulled tickets since " + clock(d.since) : "pulled all tickets (no earlier run)") + " plus everything open more than 4 hours · " + (d.pulled != null ? d.pulled + " tickets" : "")
+      : (d.pulled != null ? "pulled all " + d.pulled + " unassigned tickets" : "pulled all unassigned tickets");
+    return head + " · " + what + (d.old ? " · " + d.old + " open more than 4 hours" : "") + (d.secs ? " · took " + d.secs + "s" : "");
+  }
   function cost(u) { if (!u) return ""; return " · " + Math.round((u.input_tokens + u.output_tokens) / 1000) + "k tokens"; }
 
   async function learn(rules) {
@@ -306,7 +317,7 @@
     var res = await claude(rules + "\n\nLEARNING PASS: compare how today's tickets were actually assigned with the rules and with Claude's earlier suggestions (claude_suggested). Never ask why something went to Menachem. Ask only about things that are unclear. Call learning_report once.", "Today's assigned tickets:\n" + JSON.stringify(assigned), LEARN, 8000);
     set(CACHE + ".learn", res.data);
     drawLearn(res.data);
-    status("Learning pass done · " + assigned.length + " tickets reviewed" + cost(res.usage));
+    status("Learning pass at " + clock(Date.now()) + " · " + assigned.length + " assigned tickets from today reviewed" + cost(res.usage));
   }
   function drawLearn(d) {
     data = null;
@@ -412,6 +423,7 @@
     if (sec) { var n = sec.querySelectorAll(".tk").length, c = sec.querySelector(".cnt"); if (c) c.textContent = n; if (!n) sec.remove(); }
     renderOld();
     if (data && data.sections) { data.sections.forEach(function (s) { s.tickets = s.tickets.filter(function (t) { return String(t.id) !== String(id); }); }); set(CACHE, data); }
+    if (data && data.sections && !document.querySelector(".tk[data-id]")) setTimeout(function () { status("All tickets from this run are handled ✓ · " + runLine(data)); }, 50);
   }
   function mark(id, text, ok) { var res = $("r" + id); if (!res) return; res.textContent = text; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); var sb = tk.querySelector(".sel"); if (sb) sb.checked = false; } }
   var pendingDel = null;
@@ -543,7 +555,7 @@
   loadAgents().then(function () {
     startSidebar();
     var c = get(CACHE);
-    if (c && c.sections) { draw(c); stillOpen(); status("Showing the last " + (c.kind === "quick" ? "quick pass" : "full run") + " from " + when(c.at) + ". Run again for fresh suggestions."); }
+    if (c && c.sections) { draw(c); stillOpen(); status(runLine(c)); }
     else status("Pick a run and click Run now.");
     return loadSettings();
   }).then(function () { if (!settings.apiKey) status("First time: open Settings and paste the Claude API key."); })
