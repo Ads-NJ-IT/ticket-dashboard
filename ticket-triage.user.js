@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.3.0
+// @version      1.3.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -213,6 +213,7 @@
   async function run(kind) {
     if (busy) return; busy = true; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = true; });
     var started = Date.now();
+    skipped = {}; pendingDel = null; draw(null); $("cnt").textContent = "";
     try {
       if (!settings) await loadSettings();
       if (!settings.apiKey) { $("settings").hidden = false; drawSettings(); throw new Error("Paste the Claude API key in Settings first."); }
