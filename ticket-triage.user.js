@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.2.0
+// @version      1.3.0
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -321,7 +321,7 @@
         return '<div class="tk' + (tech === DEL ? " del" : "") + '" data-id="' + t.id + '"><div class="top"><span>' + meta + "</span>" + ctrl + "</div>" + body + (t.why ? '<div class="why">Why: ' + esc(t.why) + "</div>" : "") +
           (t.kind !== "merge" ? '<textarea class="nt" data-k="n" data-d="' + esc(t.note) + '" rows="1" placeholder="Private note to add (optional)">' + esc(t.note) + "</textarea>" : "") + "</div>";
       }).join("");
-      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b>' + esc(sec.name) + ' <span class="muted">(' + sec.tickets.length + ")</span></b>" +
+      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b>' + esc(sec.name) + ' <span class="muted cnt">(' + sec.tickets.length + ")</span></b>" +
         '<span class="res" id="s' + i + '"></span><button data-skip="' + i + '">' + (skipped[i] ? "Unskip" : "Skip section") + '</button><button class="pri" data-send="' + i + '">Apply section</button><button class="danger" data-delsec="' + i + '">Delete selected</button><label class="ap"><input type="checkbox" class="selsec" data-selsec="' + i + '"> Tick all</label></div>' + rows + "</div>";
     }).join("");
     refresh();
@@ -348,6 +348,13 @@
     $("cnt").textContent = data && data.sections ? n + " tickets with a pick" : "";
     var sel = selected(); $("bar").hidden = !sel.length && !pendingDel; $("selcount").textContent = sel.length + " ticked"; if (!pendingDel) $("confirm").innerHTML = "";
   }
+  /* Take a handled ticket off the page and out of the saved run. */
+  function drop(id) {
+    var tk = document.querySelector('.tk[data-id="' + id + '"]'); if (!tk) return;
+    var sec = tk.closest(".sec"); tk.remove();
+    if (sec) { var n = sec.querySelectorAll(".tk").length, c = sec.querySelector(".cnt"); if (c) c.textContent = "(" + n + ")"; if (!n) sec.remove(); }
+    if (data && data.sections) { data.sections.forEach(function (s) { s.tickets = s.tickets.filter(function (t) { return String(t.id) !== String(id); }); }); set(CACHE, data); }
+  }
   function mark(id, text, ok) { var res = $("r" + id); if (!res) return; res.textContent = text; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); var sb = tk.querySelector(".sel"); if (sb) sb.checked = false; } }
   var pendingDel = null;
   function apply(list, label) {
@@ -372,7 +379,7 @@
           if (d.status !== 204 && d.status !== 405 && !d.ok) throw new Error("delete failed (" + d.status + ") " + (await d.text()).slice(0, 100));
           var chk0 = await fs("GET", "/api/v2/tickets/" + p.id);
           if (chk0.ok) { var t0 = (await chk0.json()).ticket; if (t0 && !t0.deleted) throw new Error("delete did not stick"); }
-          mark(p.id, "Deleted", true); ok++; await sleep(400); continue;
+          drop(p.id); ok++; await sleep(400); continue;
         }
         var body = {}, ag = agentFor(p.tech);
         if (p.tech && p.tech !== "Skip") { if (!ag) throw new Error("unknown tech " + p.tech); body.responder_id = ag.id; }
@@ -389,12 +396,22 @@
           if (!n.ok) throw new Error("note failed (" + n.status + ")");
           done.push("note added");
         }
-        mark(p.id, "Done: " + done.join(", "), true); ok++;
+        if (body.responder_id) drop(p.id); else mark(p.id, "Done: " + done.join(", "), true);
+        ok++;
       } catch (e) { mark(p.id, String(e.message || e), false); }
       await sleep(400);
     }
     status(label + ": " + ok + " of " + list.length + " applied.");
     refresh();
+  }
+
+  async function stillOpen() {
+    try {
+      var q = await queue("agent_id:null AND status:2"), live = {};
+      q.forEach(function (t) { live[t.id] = 1; });
+      document.querySelectorAll(".tk[data-id]").forEach(function (r) { if (!live[r.dataset.id]) drop(r.dataset.id); });
+      refresh();
+    } catch (e) {}
   }
 
   /* Events. */
@@ -427,7 +444,7 @@
   $("runs").innerHTML = RUNS.map(function (r) { return '<div class="run"><b>' + esc(r[1]) + "</b><p>" + esc(r[2]) + '</p><button class="pri" data-run="' + r[0] + '">Run now</button></div>'; }).join("");
   loadAgents().then(function () {
     var c = get(CACHE);
-    if (c && c.sections) { draw(c); status("Showing the last " + (c.kind === "quick" ? "quick pass" : "full run") + " from " + when(c.at) + ". Run again for fresh suggestions."); }
+    if (c && c.sections) { draw(c); stillOpen(); status("Showing the last " + (c.kind === "quick" ? "quick pass" : "full run") + " from " + when(c.at) + ". Run again for fresh suggestions."); }
     else status("Pick a run and click Run now.");
     return loadSettings();
   }).then(function () { if (!settings.apiKey) status("First time: open Settings and paste the Claude API key."); })
