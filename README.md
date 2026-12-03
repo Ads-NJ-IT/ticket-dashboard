@@ -36,10 +36,9 @@ A second userscript in this repo: a page where Claude's triage suggestions for u
 Same as the dashboard: open https://raw.githubusercontent.com/Ads-NJ-IT/ticket-dashboard/main/ticket-triage.user.js and click **Install**.
 
 ## Using it
-- **Spell cards on top.** Imperio (full run), Impervius (new tickets only) and Legilimens (learning pass) have **Run now**: it opens a Claude chat with the spell typed in. Press Enter there. When Claude finishes, this page fills in.
-- **Deletrius** deletes the ticket numbers you type (soft delete, restorable). Runs right away.
-- **Piertotum Locomotor / Apply** applies what you picked. Each section has **Skip section** and **Apply section**; **Apply all sections** is at the bottom.
+- **Three runs on top:** Full run, Quick pass since last run, and Learning pass only. **Run now** opens a Claude chat with the run typed in. Press Enter there. When Claude finishes, this page fills in.
 - Every ticket shows who sent it, when, how long it's been open (working hours), Claude's summary and a **Why** line, a tech and a priority dropdown, and a notes box.
+- **Tick tickets** (or a whole section with the box next to its name) and a bar appears at the bottom with **Apply picks** and **Delete tickets** (asks to confirm; deletes are restorable). Each section also has **Skip section** and **Apply section**.
 
 ## How it works
 - Claude writes its suggestions into this browser's local storage (key `adsTriage.v1`) through Claude in Chrome. Nothing is stored on the tickets, and only the browser Claude ran in shows them.
