@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.0.0
+// @version      1.0.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -196,12 +196,15 @@
     if (!settings || !settings.apiKey) throw new Error("No Claude API key yet. Open Settings and paste one.");
     var r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: {
       "content-type": "application/json", "x-api-key": settings.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: settings.model || "claude-sonnet-5-5", max_tokens: maxTokens || 16000, system: system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: user }] }) });
+      body: JSON.stringify({ model: settings.model || "claude-sonnet-5-5", max_tokens: maxTokens || 16000, system: system, tools: [tool], tool_choice: { type: "auto" }, messages: [{ role: "user", content: user + "\n\nAnswer only by calling the " + tool.name + " tool." }] }) });
     var j = await r.json();
     if (!r.ok) throw new Error("Claude API: " + ((j.error && j.error.message) || r.status));
     var use = (j.content || []).filter(function (c) { return c.type === "tool_use"; })[0];
-    if (!use) throw new Error("Claude didn't return results" + (j.stop_reason === "max_tokens" ? " (ran out of room; try again)" : ""));
-    return { data: use.input, usage: j.usage };
+    if (use) return { data: use.input, usage: j.usage };
+    var txt = (j.content || []).filter(function (c) { return c.type === "text"; }).map(function (c) { return c.text; }).join("\n");
+    var m = txt.match(/\{[\s\S]*\}/);
+    if (m) { try { return { data: JSON.parse(m[0]), usage: j.usage }; } catch (e) {} }
+    throw new Error("Claude didn't return results" + (j.stop_reason === "max_tokens" ? " (ran out of room; try again)" : ""));
   }
 
   /* Runs. */
