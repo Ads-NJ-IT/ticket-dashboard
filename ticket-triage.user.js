@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.3.1
+// @version      1.4.0
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -31,7 +31,8 @@
 
   var CSS = ":root{--bg:#f4f6f8;--card:#fff;--ink:#16212b;--muted:#5f6f7e;--line:#dde3e9;--acc:#1f7a95;--warn:#b83a3a;--amber:#a86a0c;--ok:#2f7d32;--chg:#e8f3f7;--font:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}" +
     "@media (prefers-color-scheme:dark){:root{--bg:#12181e;--card:#1a232b;--ink:#e8eef3;--muted:#8fa1b1;--line:#2a3640;--acc:#4fb8d3;--warn:#ee7b7b;--amber:#e0a540;--ok:#7bc47f;--chg:#1d3440;color-scheme:dark}}" +
-    "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font)}main{max-width:1100px;margin:0 auto;padding:14px 16px 80px}" +
+    "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;max-width:1340px;margin:0 auto;padding:14px 16px 80px;align-items:start}main{min-width:0}" +
+    "aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}aside h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;align-items:center}aside .grp{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 3px}aside .t{display:flex;justify-content:space-between;align-items:baseline;padding:3px 6px;border-radius:6px;color:var(--ink)}aside .t:hover{text-decoration:none;outline:1px solid var(--acc)}aside .t b{font-variant-numeric:tabular-nums}aside .t small{color:var(--muted);font-size:11px;margin-left:4px;font-weight:400}aside .y{background:color-mix(in srgb,var(--amber) 16%,var(--card))}aside .y b{color:var(--amber)}aside .r{background:color-mix(in srgb,var(--warn) 14%,var(--card))}aside .r b{color:var(--warn)}aside .un{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:8px;padding:6px 8px}aside .un b{font-size:20px}aside button{padding:2px 7px}@media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}}" +
     "h1{font-size:20px;margin:0}.muted{color:var(--muted);font-size:12px}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}" +
     ".runs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:12px 0}.run{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}" +
     ".run b{display:block;font-size:15px}.run p{margin:4px 0 8px;font-size:12px;color:var(--muted)}" +
@@ -39,7 +40,7 @@
     "input,select,textarea{font:inherit;font-size:12px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}" +
     ".status{margin:6px 0;font-size:13px;min-height:18px}.status.err{color:var(--warn)}.sec{margin-top:18px}.sh{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px}" +
     ".sh b{flex:1;font-size:14px}.tk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px}.tk.chg{background:var(--chg)}.tk.picked{border-color:var(--acc)}" +
-    ".top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.ctl{display:flex;gap:6px;align-items:center}.ctl select{width:130px}.ctl select.p{width:92px}.ap{display:flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;white-space:nowrap}.ap:has(input:checked){border-color:var(--acc);background:var(--chg)}.tk.del .ctl select.t{color:var(--warn)}.ds{margin:3px 0}.why{font-size:12px;color:var(--muted)}" +
+    ".top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.ctl{display:flex;gap:6px;align-items:center}.ctl select{width:130px}.ctl select.p{width:92px}.ap{display:flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap;user-select:none}.ap input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}.ap:hover{border-color:var(--acc)}.ap:has(input:checked){border-color:var(--acc);background:var(--acc);color:#fff}.ap:has(input:checked)::before{content:'\\2713 '}.tk.del .ctl select.t{color:var(--warn)}.ds{margin:3px 0}.why{font-size:12px;color:var(--muted)}" +
     ".old{color:var(--amber);font-size:12px}.mg{border-left:2px solid var(--line);padding-left:8px;margin:3px 0;font-size:13px}.nt{width:100%;margin-top:5px}" +
     ".skipped .tk{opacity:.4}.res{font-size:12px;margin-left:6px}.res.ok{color:var(--ok)}.res.err{color:var(--warn)}.done{opacity:.55}.sel{margin-right:6px;vertical-align:-2px}" +
     ".box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}.box h3{margin:0 0 6px;font-size:14px}.box li{margin:3px 0}.box textarea{width:100%;min-height:44px;margin-top:4px}" +
@@ -48,9 +49,9 @@
 
   try { window.stop(); } catch (e) {}
   document.documentElement.innerHTML = '<head><meta charset="utf-8"><title>Ticket Triage</title><style>' + CSS + '</style></head>' +
-    '<body><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button id="gear">Settings</button></div>' +
+    '<body><div class="layout"><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button id="gear">Settings</button></div>' +
     '<div class="panel" id="settings" hidden></div><div class="runs" id="runs"></div><div class="status" id="status"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
-    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button class="danger" id="delsel">Delete selected</button><button id="clearsel">Clear</button></div></main></body>';
+    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button class="danger" id="delsel">Delete selected</button><button id="clearsel">Clear</button></div></main><aside id="loads"><h4>Open tickets</h4><div class="muted">Loading…</div></aside></div></body>';
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -403,6 +404,7 @@
       await sleep(400);
     }
     status(label + ": " + ok + " of " + list.length + " applied.");
+    sidebar();
     refresh();
   }
 
@@ -414,6 +416,30 @@
       refresh();
     } catch (e) {}
   }
+
+  /* Open tickets per tech, always on the side. */
+  var PH = { 16004070052: 1, 16004109455: 1, 16004401781: 1 }, loadTimer = null, loadBusy = false;
+  function lvl(n, un) { var a = un ? [10, 20] : [20, 25]; return n > a[1] ? " r" : n > a[0] ? " y" : ""; }
+  async function count(q) { try { return (await fsJson("/api/v2/tickets/filter?query=" + encodeURIComponent('"' + q + '"'))).total; } catch (e) { return null; } }
+  async function sidebar() {
+    if (loadBusy || document.hidden) return; loadBusy = true;
+    try {
+      var un = await count("agent_id:null AND status:2"), rows = [];
+      for (var k = 0; k < LOAD_IDS.length; k++) {
+        var id = LOAD_IDS[k], o = await count("agent_id:" + id + " AND status:2"), p = await count("agent_id:" + id + " AND (status:3 OR status:6)");
+        rows.push({ id: id, name: byId[id] || id, o: o, p: p }); await sleep(120);
+      }
+      rows.sort(function (a, b) { return (b.o || 0) - (a.o || 0); });
+      var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + location.origin + '/a/ticket-dashboard" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + "</b></a>"; };
+      $("loads").innerHTML = '<h4>Open tickets <span class="muted">' + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ' <button id="reloads" title="Refresh now">↻</button></span></h4>' +
+        '<div class="un' + lvl(un || 0, 1) + '"><span>Unassigned</span><b>' + (un == null ? "?" : un) + "</b></div>" +
+        '<div class="grp">PH team</div>' + rows.filter(function (r) { return PH[r.id]; }).map(row).join("") +
+        '<div class="grp">US team</div>' + rows.filter(function (r) { return !PH[r.id]; }).map(row).join("") +
+        '<div class="muted" style="margin-top:8px">Yellow over 20, red over 25. Updates every minute.</div>';
+    } finally { loadBusy = false; }
+  }
+  function startSidebar() { sidebar(); clearInterval(loadTimer); loadTimer = setInterval(sidebar, 60000); }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) sidebar(); });
 
   /* Events. */
   document.addEventListener("click", function (e) {
@@ -428,6 +454,7 @@
       if (!ids.length) { status("Tick the tickets to delete first.", true); return; }
       pendingDel = null; apply(ids, "Delete selected");
     }
+    else if (b.id === "reloads") sidebar();
     else if (b.id === "delyes") { $("confirm").innerHTML = ""; if (pendingDel) pendingDel(); }
     else if (b.id === "delno") { pendingDel = null; $("confirm").innerHTML = ""; status("Cancelled."); refresh(); }
     else if (b.id === "clearsel") { document.querySelectorAll(".sel,.selsec").forEach(function (c) { c.checked = false; }); refresh(); }
@@ -444,6 +471,7 @@
 
   $("runs").innerHTML = RUNS.map(function (r) { return '<div class="run"><b>' + esc(r[1]) + "</b><p>" + esc(r[2]) + '</p><button class="pri" data-run="' + r[0] + '">Run now</button></div>'; }).join("");
   loadAgents().then(function () {
+    startSidebar();
     var c = get(CACHE);
     if (c && c.sections) { draw(c); stillOpen(); status("Showing the last " + (c.kind === "quick" ? "quick pass" : "full run") + " from " + when(c.at) + ". Run again for fresh suggestions."); }
     else status("Pick a run and click Run now.");
