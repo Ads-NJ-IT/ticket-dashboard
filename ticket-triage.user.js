@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.0.1
+// @version      1.1.0
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -21,6 +21,7 @@
   var NICK = { 16004027945: "Chaim Tzvi", 16000018060: "Chaim B.", 16004109455: "Janelle", 16001240587: "Outside Vendors" };
   var LOAD_IDS = [16004401781, 16004109455, 16004070052, 16004027945, 16002398183, 16005406568, 16005067880, 16003790563, 16005260967, 16005318534, 16005437701, 16005437341, 16004148680, 16004256995];
   var PRI = { Low: [1, 1], Medium: [2, 2], High: [3, 3], Urgent: [4, 3] };
+  var DEL = "Delete ticket";
   var PRI_NAME = { 1: "Low", 2: "Medium", 3: "High", 4: "Urgent" };
   var RUNS = [
     ["full", "Full run", "Goes through every unassigned Open ticket and suggests a tech and priority for each, with the reason."],
@@ -38,7 +39,7 @@
     "input,select,textarea{font:inherit;font-size:12px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}" +
     ".status{margin:6px 0;font-size:13px;min-height:18px}.status.err{color:var(--warn)}.sec{margin-top:18px}.sh{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px}" +
     ".sh b{flex:1;font-size:14px}.tk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px}.tk.chg{background:var(--chg)}.tk.picked{border-color:var(--acc)}" +
-    ".top{display:grid;grid-template-columns:minmax(0,1fr) 130px 92px;gap:8px;align-items:center}.top select{width:100%}.ds{margin:3px 0}.why{font-size:12px;color:var(--muted)}" +
+    ".top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.ctl{display:flex;gap:6px;align-items:center}.ctl select{width:130px}.ctl select.p{width:92px}.ap{display:flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;white-space:nowrap}.ap:has(input:checked){border-color:var(--acc);background:var(--chg)}.tk.del .ctl select.t{color:var(--warn)}.ds{margin:3px 0}.why{font-size:12px;color:var(--muted)}" +
     ".old{color:var(--amber);font-size:12px}.mg{border-left:2px solid var(--line);padding-left:8px;margin:3px 0;font-size:13px}.nt{width:100%;margin-top:5px}" +
     ".skipped .tk{opacity:.4}.res{font-size:12px;margin-left:6px}.res.ok{color:var(--ok)}.res.err{color:var(--warn)}.done{opacity:.55}.sel{margin-right:6px;vertical-align:-2px}" +
     ".box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}.box h3{margin:0 0 6px;font-size:14px}.box li{margin:3px 0}.box textarea{width:100%;min-height:44px;margin-top:4px}" +
@@ -49,7 +50,7 @@
   document.documentElement.innerHTML = '<head><meta charset="utf-8"><title>Ticket Triage</title><style>' + CSS + '</style></head>' +
     '<body><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button id="gear">Settings</button></div>' +
     '<div class="panel" id="settings" hidden></div><div class="runs" id="runs"></div><div class="status" id="status"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
-    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply picks</button><button class="danger" id="delsel">Delete tickets</button><button id="clearsel">Clear</button></div></main></body>';
+    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button id="clearsel">Clear</button></div></main></body>';
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -304,26 +305,24 @@
   function draw(d) {
     data = d; var host = $("list");
     if (!d || !d.sections) { host.innerHTML = ""; refresh(); return; }
-    var names = ["Skip"].concat(agents.map(function (a) { return a.label; })), pris = ["—", "Low", "Medium", "High", "Urgent"];
+    var names = ["Skip"].concat(agents.map(function (a) { return a.label; })).concat([DEL]), pris = ["—", "Low", "Medium", "High", "Urgent"];
     host.innerHTML = d.sections.map(function (sec, i) {
       var rows = sec.tickets.map(function (t) {
-        var meta = '<input type="checkbox" class="sel" aria-label="Select ' + t.id + '">' + link(t.id) + ' <span class="muted">· ' + esc(t.who) + " · " + when(t.created) + "</span>" + (t.age ? ' <span class="old">' + esc(t.age) + "h open</span>" : "") + '<span class="res" id="r' + t.id + '"></span>';
-        var ag = agentFor(t.tech), tech = ag ? ag.label : "Skip", pri = t.priority || "—", ctrl, body;
+        var meta = link(t.id) + ' <span class="muted">· ' + esc(t.who) + " · " + when(t.created) + "</span>" + (t.age ? ' <span class="old">' + esc(t.age) + "h open</span>" : "") + '<span class="res" id="r' + t.id + '"></span>';
+        var ag = agentFor(t.tech), tech = t.kind === "delete" ? DEL : ag ? ag.label : "Skip", pri = t.priority || "—", ctrl, body;
+        var box = '<label class="ap"><input type="checkbox" class="sel"> Apply</label>';
         if (t.kind === "merge") {
-          ctrl = '<span class="muted" style="grid-column:span 2">Merge in Freshservice</span>';
+          ctrl = '<div class="ctl"><a href="' + TICKET + t.id + '" target="_blank" rel="noopener">Merge in Freshservice</a></div>';
           body = '<div class="mg"><span class="muted">Merging away:</span> ' + esc(t.summary) + '</div><div class="mg"><span class="muted">Into</span> ' + link(t.mergeInto && t.mergeInto.id) + ": " + esc(t.mergeInto && t.mergeInto.summary) + "</div>";
-        } else if (t.kind === "delete") {
-          ctrl = '<span class="muted" style="grid-column:span 2">Tick it, then Delete tickets</span>';
-          body = '<div class="ds">' + esc(t.summary) + "</div>";
         } else {
-          ctrl = '<select data-k="t" data-d="' + esc(tech) + '">' + opts(names, tech) + '</select><select data-k="p" data-d="' + esc(pri) + '">' + opts(pris, pri) + "</select>";
+          ctrl = '<div class="ctl"><select class="t" data-k="t" data-d="' + esc(tech) + '">' + opts(names, tech) + '</select><select class="p" data-k="p" data-d="' + esc(pri) + '">' + opts(pris, pri) + "</select>" + box + "</div>";
           body = '<div class="ds">' + esc(t.summary) + "</div>";
         }
-        return '<div class="tk" data-id="' + t.id + '"><div class="top"><span>' + meta + "</span>" + ctrl + "</div>" + body + (t.why ? '<div class="why">Why: ' + esc(t.why) + "</div>" : "") +
-          (t.kind === "assign" ? '<textarea class="nt" data-k="n" data-d="' + esc(t.note) + '" rows="1" placeholder="Private note to add (optional)">' + esc(t.note) + "</textarea>" : "") + "</div>";
+        return '<div class="tk' + (tech === DEL ? " del" : "") + '" data-id="' + t.id + '"><div class="top"><span>' + meta + "</span>" + ctrl + "</div>" + body + (t.why ? '<div class="why">Why: ' + esc(t.why) + "</div>" : "") +
+          (t.kind !== "merge" ? '<textarea class="nt" data-k="n" data-d="' + esc(t.note) + '" rows="1" placeholder="Private note to add (optional)">' + esc(t.note) + "</textarea>" : "") + "</div>";
       }).join("");
-      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b><input type="checkbox" class="selsec" data-selsec="' + i + '" aria-label="Select section">' + esc(sec.name) + ' <span class="muted">(' + sec.tickets.length + ")</span></b>" +
-        '<span class="res" id="s' + i + '"></span><button data-skip="' + i + '">' + (skipped[i] ? "Unskip" : "Skip section") + '</button><button class="pri" data-send="' + i + '">Apply section</button></div>' + rows + "</div>";
+      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b>' + esc(sec.name) + ' <span class="muted">(' + sec.tickets.length + ")</span></b>" +
+        '<span class="res" id="s' + i + '"></span><button data-skip="' + i + '">' + (skipped[i] ? "Unskip" : "Skip section") + '</button><button class="pri" data-send="' + i + '">Apply section</button><label class="ap"><input type="checkbox" class="selsec" data-selsec="' + i + '"> Tick all</label></div>' + rows + "</div>";
     }).join("");
     refresh();
   }
@@ -331,7 +330,7 @@
     if (skipped[i]) return [];
     var out = [];
     document.querySelectorAll('[data-sec="' + i + '"] .tk:not(.done)').forEach(function (r) {
-      if (onlySel && !r.querySelector(".sel").checked) return;
+      var sb = r.querySelector(".sel"); if (!sb || (onlySel && !sb.checked)) return;
       var g = function (k) { var e = r.querySelector('[data-k="' + k + '"]'); return e ? e.value.trim() : ""; };
       var p = { id: r.dataset.id, tech: g("t"), pri: g("p"), note: g("n") };
       if ((p.tech && p.tech !== "Skip") || (p.pri && p.pri !== "—") || p.note) out.push(p);
@@ -342,19 +341,39 @@
   function refresh() {
     document.querySelectorAll(".tk").forEach(function (r) {
       r.classList.toggle("chg", [].some.call(r.querySelectorAll("[data-k]"), function (e) { return e.value.trim() !== e.dataset.d; }));
-      r.classList.toggle("picked", r.querySelector(".sel").checked);
+      var sb = r.querySelector(".sel"); r.classList.toggle("picked", !!(sb && sb.checked));
+      var tsel = r.querySelector('[data-k="t"]'); r.classList.toggle("del", !!(tsel && tsel.value === DEL));
     });
     var n = 0; (data && data.sections || []).forEach(function (_, i) { n += picks(i).length; });
     $("cnt").textContent = data && data.sections ? n + " tickets with a pick" : "";
-    var sel = selected(); $("bar").hidden = !sel.length; $("selcount").textContent = sel.length + " selected"; $("confirm").innerHTML = "";
+    var sel = selected(); $("bar").hidden = !sel.length && !pendingDel; $("selcount").textContent = sel.length + " ticked"; if (!pendingDel) $("confirm").innerHTML = "";
   }
-  function mark(id, text, ok) { var res = $("r" + id); if (!res) return; res.textContent = text; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); tk.querySelector(".sel").checked = false; } }
-  async function apply(list, label) {
-    if (!list.length) { status("Nothing set in " + label + ". Pick a tech, priority or note first.", true); return; }
+  function mark(id, text, ok) { var res = $("r" + id); if (!res) return; res.textContent = text; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); var sb = tk.querySelector(".sel"); if (sb) sb.checked = false; } }
+  var pendingDel = null;
+  function apply(list, label) {
+    if (!list.length) { status("Nothing set in " + label + ". Pick a tech, priority, note or Delete ticket first.", true); return Promise.resolve(); }
+    var dels = list.filter(function (p) { return p.tech === DEL; }).length;
+    if (dels && !pendingDel) {
+      pendingDel = function () { pendingDel = null; return doApply(list, label); };
+      $("bar").hidden = false;
+      $("confirm").innerHTML = "This deletes " + dels + " ticket" + (dels > 1 ? "s" : "") + ' (restorable). <button class="danger" id="delyes">Yes, go</button> <button id="delno">Cancel</button>';
+      status("Confirm the delete in the bar at the bottom.");
+      return Promise.resolve();
+    }
+    return doApply(list, label);
+  }
+  async function doApply(list, label) {
     var ok = 0;
     for (var k = 0; k < list.length; k++) {
       var p = list[k], done = [];
       try {
+        if (p.tech === DEL) {
+          var d = await fs("DELETE", "/api/_/tickets/" + p.id);
+          if (d.status !== 204 && d.status !== 405 && !d.ok) throw new Error("delete failed (" + d.status + ") " + (await d.text()).slice(0, 100));
+          var chk0 = await fs("GET", "/api/v2/tickets/" + p.id);
+          if (chk0.ok) { var t0 = (await chk0.json()).ticket; if (t0 && !t0.deleted) throw new Error("delete did not stick"); }
+          mark(p.id, "Deleted", true); ok++; await sleep(400); continue;
+        }
         var body = {}, ag = agentFor(p.tech);
         if (p.tech && p.tech !== "Skip") { if (!ag) throw new Error("unknown tech " + p.tech); body.responder_id = ag.id; }
         if (PRI[p.pri]) { body.priority = PRI[p.pri][0]; body.urgency = PRI[p.pri][1]; }
@@ -377,15 +396,6 @@
     status(label + ": " + ok + " of " + list.length + " applied.");
     refresh();
   }
-  async function deleteSelected() {
-    var ids = selected(), ok = 0;
-    for (var k = 0; k < ids.length; k++) {
-      var r = await fs("DELETE", "/api/_/tickets/" + ids[k]), good = r.status === 204 || r.status === 405;
-      mark(ids[k], good ? "Deleted" : "Delete failed (" + r.status + ")", good); if (good) ok++;
-      await sleep(400);
-    }
-    status("Deleted " + ok + " of " + ids.length + " (restorable from Deleted Tickets)."); refresh();
-  }
 
   /* Events. */
   document.addEventListener("click", function (e) {
@@ -393,15 +403,14 @@
     if (b.dataset.run) run(b.dataset.run);
     else if (b.id === "gear") { var s = $("settings"); s.hidden = !s.hidden; if (!s.hidden) { drawSettings(); if (!settings) loadSettings().then(drawSettings).catch(function (er) { status(er.message, true); }); } }
     else if (b.id === "savesettings") { var s2 = Object.assign({}, settings || {}), k = $("apikey").value.trim(); if (k) s2.apiKey = k; s2.model = $("model").value; saveSettings(s2).then(function () { status("Settings saved."); $("settings").hidden = true; }).catch(function (er) { status(er.message, true); }); }
-    else if (b.id === "applysel") { var all = []; (data && data.sections || []).forEach(function (_, i) { all = all.concat(picks(i, true)); }); apply(all, "Selected tickets"); }
-    else if (b.id === "delsel") { var n = selected().length; $("confirm").innerHTML = "Delete " + n + " ticket" + (n > 1 ? "s" : "") + '? <button class="danger" id="delyes">Yes, delete</button> <button id="delno">No</button>'; }
-    else if (b.id === "delyes") { $("confirm").innerHTML = ""; deleteSelected(); }
-    else if (b.id === "delno") { $("confirm").innerHTML = ""; }
+    else if (b.id === "applysel") { var all = []; (data && data.sections || []).forEach(function (_, i) { all = all.concat(picks(i, true)); }); apply(all, "Ticked tickets"); }
+    else if (b.id === "delyes") { $("confirm").innerHTML = ""; if (pendingDel) pendingDel(); }
+    else if (b.id === "delno") { pendingDel = null; $("confirm").innerHTML = ""; status("Cancelled."); refresh(); }
     else if (b.id === "clearsel") { document.querySelectorAll(".sel,.selsec").forEach(function (c) { c.checked = false; }); refresh(); }
     else if (b.id === "answers") answers();
     else if (b.id === "saverules") saveRules();
     else if (b.dataset.skip != null) { var i = +b.dataset.skip; skipped[i] = !skipped[i]; b.textContent = skipped[i] ? "Unskip" : "Skip section"; b.closest(".sec").classList.toggle("skipped", !!skipped[i]); refresh(); }
-    else if (b.dataset.send != null) { var j = +b.dataset.send; if (skipped[j]) { status("That section is skipped. Unskip it first.", true); return; } apply(picks(j), data.sections[j].name).then(function () { $("s" + j).textContent = "Applied"; }); }
+    else if (b.dataset.send != null) { var j = +b.dataset.send; if (skipped[j]) { status("That section is skipped. Unskip it first.", true); return; } apply(picks(j), data.sections[j].name); }
   });
   document.addEventListener("input", function (e) { if (e.target.closest && e.target.closest(".tk")) refresh(); });
   document.addEventListener("change", function (e) {
