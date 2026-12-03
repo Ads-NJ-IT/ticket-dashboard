@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.4.1
+// @version      1.5.0
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -29,29 +29,39 @@
     ["learn", "Learning pass only", "Looks at today's assigned tickets to learn how you route, asks about anything unclear, and proposes rule updates. Changes no tickets."]
   ];
 
-  var CSS = ":root{--bg:#f4f6f8;--card:#fff;--ink:#16212b;--muted:#5f6f7e;--line:#dde3e9;--acc:#1f7a95;--warn:#b83a3a;--amber:#a86a0c;--ok:#2f7d32;--chg:#e8f3f7;--font:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}" +
-    "@media (prefers-color-scheme:dark){:root{--bg:#12181e;--card:#1a232b;--ink:#e8eef3;--muted:#8fa1b1;--line:#2a3640;--acc:#4fb8d3;--warn:#ee7b7b;--amber:#e0a540;--ok:#7bc47f;--chg:#1d3440;color-scheme:dark}}" +
-    "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;max-width:1340px;margin:0 auto;padding:14px 16px 80px;align-items:start}main{min-width:0}" +
-    "aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}aside h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;align-items:center}aside .grp{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 3px}aside .t{display:flex;justify-content:space-between;align-items:baseline;padding:3px 6px;border-radius:6px;color:var(--ink)}aside .t:hover{text-decoration:none;outline:1px solid var(--acc)}aside .t b{font-variant-numeric:tabular-nums}aside .t small{color:var(--muted);font-size:11px;margin-left:4px;font-weight:400}aside .y{background:color-mix(in srgb,var(--amber) 16%,var(--card))}aside .y b{color:var(--amber)}aside .r{background:color-mix(in srgb,var(--warn) 14%,var(--card))}aside .r b{color:var(--warn)}aside .un{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:8px;padding:6px 8px}aside .un b{font-size:20px}aside button{padding:2px 7px}@media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}}" +
-    "h1{font-size:20px;margin:0}.muted{color:var(--muted);font-size:12px}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}" +
-    ".runs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:12px 0}.run{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}" +
-    ".run b{display:block;font-size:15px}.run p{margin:4px 0 8px;font-size:12px;color:var(--muted)}" +
-    "button{font:inherit;font-size:12px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}button:hover{border-color:var(--acc)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5;cursor:default}button.danger{border-color:var(--warn);color:var(--warn)}" +
-    "input,select,textarea{font:inherit;font-size:12px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}" +
-    ".status{margin:6px 0;font-size:13px;min-height:18px}.status.err{color:var(--warn)}.sec{margin-top:18px}.sh{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px}" +
-    ".sh b{flex:1;font-size:14px}.tk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px}.tk.chg{background:var(--chg)}.tk.picked{border-color:var(--acc)}" +
-    ".top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.ctl{display:flex;gap:6px;align-items:center}.ctl select{width:130px}.ctl select.p{width:92px}.ap{display:flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap;user-select:none}.ap input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}.ap:hover{border-color:var(--acc)}.ap:has(input:checked){border-color:var(--acc);background:var(--acc);color:#fff}.ap:has(input:checked)::before{content:'\\2713 '}.tk.del .ctl select.t{color:var(--warn)}.ds{margin:3px 0}.why{font-size:12px;color:var(--muted)}" +
-    ".old{color:var(--amber);font-size:12px}.mg{border-left:2px solid var(--line);padding-left:8px;margin:3px 0;font-size:13px}.nt{width:100%;margin-top:5px}" +
-    ".skipped .tk{opacity:.4}.res{font-size:12px;margin-left:6px}.res.ok{color:var(--ok)}.res.err{color:var(--warn)}.done{opacity:.55}.sel{margin-right:6px;vertical-align:-2px}" +
-    ".box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}.box h3{margin:0 0 6px;font-size:14px}.box li{margin:3px 0}.box textarea{width:100%;min-height:44px;margin-top:4px}" +
-    ".bar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--acc);border-radius:10px;padding:8px 12px;margin-top:16px}.bar[hidden]{display:none}.bar b{flex:1}" +
-    ".panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.panel[hidden]{display:none}.panel label{display:block;margin:6px 0 2px;font-size:12px;color:var(--muted)}.panel input,.panel select{width:100%}";
+  var CSS = ":root{--bg:#f6f7f9;--card:#fff;--ink:#17202a;--muted:#667585;--faint:#8b97a4;--line:#e3e8ed;--line2:#cfd7df;--acc:#1f7a95;--acc-bg:#e9f4f7;--warn:#b83a3a;--warn-bg:#fbeeee;--amber:#a86a0c;--amber-bg:#fdf3e2;--ok:#2f7d32;--font:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}" +
+    "@media (prefers-color-scheme:dark){:root{--bg:#11171d;--card:#182129;--ink:#e8eef3;--muted:#93a3b2;--faint:#6f7f8e;--line:#26323c;--line2:#34424e;--acc:#4fb8d3;--acc-bg:#16303a;--warn:#ee7b7b;--warn-bg:#2d1d1f;--amber:#e0a540;--amber-bg:#2e2413;--ok:#7bc47f;color-scheme:dark}}" +
+    "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}" +
+    ".layout{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:24px;max-width:1280px;margin:0 auto;padding:20px 20px 90px;align-items:start}main{min-width:0}" +
+    ".head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}h1{font-size:20px;font-weight:600;margin:0}.muted{color:var(--muted);font-size:12px}" +
+    "button{font:inherit;font-size:12px;color:var(--ink);background:none;border:1px solid var(--line2);border-radius:7px;padding:5px 11px;cursor:pointer}button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}" +
+    "button.ghost{border-color:transparent;color:var(--muted)}button.ghost:hover{color:var(--ink);border-color:var(--line2)}" +
+    ".seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--card)}.seg button{border:0;border-right:1px solid var(--line);border-radius:0;padding:7px 14px;font-size:13px}.seg button:last-child{border-right:0}.seg button:hover{background:var(--acc-bg)}.seg button.on{background:var(--ink);color:var(--card)}" +
+    ".status{margin:8px 0 6px;font-size:12px;color:var(--muted);min-height:18px}.status.err{color:var(--warn)}" +
+    ".sec{margin-top:22px}.sh{display:flex;gap:4px;align-items:center;margin-bottom:6px}.sh b{font-size:13px;font-weight:600;margin-right:4px}.cnt{font-size:11px;background:var(--line);color:var(--muted);border-radius:10px;padding:1px 8px}.sh .sp{flex:1}" +
+    ".lnk{border:0;padding:3px 7px;color:var(--muted);font-size:12px;border-radius:6px}.lnk:hover{background:var(--line);color:var(--ink)}.lnk.d{color:var(--warn)}.lnk.a{color:var(--acc);font-weight:600}" +
+    ".card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}.tk{padding:11px 14px;border-top:1px solid var(--line)}.tk:first-child{border-top:0}.tk.chg{background:var(--acc-bg)}" +
+    ".top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}.ttl{font-weight:600}.tid{font-size:12px;margin-right:6px;font-weight:400}.meta{font-size:12px;color:var(--muted);margin-top:1px}.why{font-size:12px;color:var(--faint);margin-top:1px}" +
+    ".age{background:var(--amber-bg);color:var(--amber);border-radius:10px;padding:0 7px;font-size:11px;margin-left:4px}.res{font-size:12px;margin-left:6px}.res.ok{color:var(--ok)}.res.err{color:var(--warn)}" +
+    ".ctl{display:flex;gap:6px;align-items:center}select{font:inherit;font-size:12px;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:7px;padding:4px 6px}.ctl select.t{width:124px}.ctl select.p{width:86px}.tk.del select.t{color:var(--warn);border-color:var(--warn)}" +
+    ".ap{display:inline-flex;align-items:center;font-size:12px;border:1px solid var(--line2);border-radius:7px;padding:4px 11px;cursor:pointer;white-space:nowrap;user-select:none}.ap input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}.ap:hover{border-color:var(--acc)}.ap:has(input:checked){border-color:var(--acc);background:var(--acc);color:#fff}.ap:has(input:checked)::before{content:'\\2713\\00a0'}.sh .ap{border-color:transparent;color:var(--muted);padding:3px 7px}.sh .ap:hover{background:var(--line)}" +
+    ".addnote{border:0;padding:0;margin-top:3px;font-size:12px;color:var(--faint)}.addnote:hover{color:var(--acc)}textarea.nt{width:100%;margin-top:6px;font:inherit;font-size:12px;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:6px 8px}textarea.nt[hidden]{display:none}" +
+    ".mg{border-left:2px solid var(--line2);padding-left:8px;margin:3px 0;font-size:13px}.skipped .card{opacity:.4}.done{opacity:.55}" +
+    ".box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}.box h3{margin:0 0 6px;font-size:14px}.box li{margin:3px 0}.box textarea{width:100%;min-height:44px;margin-top:4px;font:inherit;font-size:12px;border:1px solid var(--line2);border-radius:7px;padding:6px;background:var(--bg);color:var(--ink)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.danger{border-color:var(--warn);color:var(--warn)}" +
+    ".bar{position:sticky;bottom:12px;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line2);box-shadow:0 6px 20px rgba(0,0,0,.08);border-radius:12px;padding:8px 12px;margin-top:18px}.bar[hidden]{display:none}.bar b{flex:1;font-weight:600}" +
+    ".panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px}.panel[hidden]{display:none}.panel label{display:block;margin:8px 0 3px;font-size:12px;color:var(--muted)}.panel input,.panel select{width:100%;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:6px 8px}" +
+    "aside{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;padding:2px 2px 2px 0}aside h4{margin:0 0 10px;font-size:12px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;align-items:center}aside h4 button{padding:1px 7px}" +
+    "aside .un{display:flex;justify-content:space-between;align-items:baseline;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:6px}aside .un b{font-size:22px;font-weight:600}aside .un.y b{color:var(--amber)}aside .un.r b{color:var(--warn)}" +
+    "aside .grp{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 2px}aside .t{display:block;color:var(--ink);padding:4px 6px;border-radius:7px}aside .t:hover{background:var(--card);text-decoration:none}" +
+    "aside .ln{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}aside .ln b{font-weight:600;font-variant-numeric:tabular-nums}aside .ln small{color:var(--faint);font-size:11px;font-weight:400;margin-left:3px}" +
+    "aside .bar2{height:3px;border-radius:2px;background:var(--line);margin-top:3px}aside .bar2 i{display:block;height:3px;border-radius:2px;background:var(--faint)}aside .y b{color:var(--amber)}aside .y .bar2 i{background:var(--amber)}aside .r b{color:var(--warn)}aside .r .bar2 i{background:var(--warn)}" +
+    "@media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}}";
 
   try { window.stop(); } catch (e) {}
   document.documentElement.innerHTML = '<head><meta charset="utf-8"><title>Ticket Triage</title><style>' + CSS + '</style></head>' +
-    '<body><div class="layout"><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button id="gear">Settings</button></div>' +
-    '<div class="panel" id="settings" hidden></div><div class="runs" id="runs"></div><div class="status" id="status"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
-    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button class="danger" id="delsel">Delete selected</button><button id="clearsel">Clear</button></div></main><aside id="loads"><h4>Open tickets</h4><div class="muted">Loading…</div></aside></div></body>';
+    '<body><div class="layout"><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button class="ghost" id="gear">&#9881; Settings</button></div>' +
+    '<div class="panel" id="settings" hidden></div><div class="seg" id="runs"></div><div class="status" id="status"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
+    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button class="danger" id="delsel">Delete selected</button><button class="ghost" id="clearsel">Clear</button></div></main><aside id="loads"><h4>Open tickets</h4><div class="muted">Loading…</div></aside></div></body>';
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -212,7 +222,7 @@
   /* Runs. */
   var busy = false;
   async function run(kind) {
-    if (busy) return; busy = true; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = true; });
+    if (busy) return; busy = true; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = true; b.classList.toggle("on", b.dataset.run === kind); });
     var started = Date.now();
     skipped = {}; pendingDel = null; draw(null); $("cnt").textContent = "";
     try {
@@ -310,21 +320,24 @@
     var names = ["Skip"].concat(agents.map(function (a) { return a.label; })).concat([DEL]), pris = ["—", "Low", "Medium", "High", "Urgent"];
     host.innerHTML = d.sections.map(function (sec, i) {
       var rows = sec.tickets.map(function (t) {
-        var meta = link(t.id) + ' <span class="muted">· ' + esc(t.who) + " · " + when(t.created) + "</span>" + (t.age ? ' <span class="old">' + esc(t.age) + "h open</span>" : "") + '<span class="res" id="r' + t.id + '"></span>';
-        var ag = agentFor(t.tech), tech = t.kind === "delete" ? DEL : ag ? ag.label : "Skip", pri = t.priority || "—", ctrl, body;
-        var box = '<label class="ap"><input type="checkbox" class="sel"> Apply</label>';
+        var ag = agentFor(t.tech), tech = t.kind === "delete" ? DEL : ag ? ag.label : "Skip", pri = t.priority || "—", ctrl, title, extra = "";
+        var meta = '<div class="meta">' + esc(t.who) + " · " + when(t.created) + (t.age ? '<span class="age">' + esc(t.age) + "h</span>" : "") + '<span class="res" id="r' + t.id + '"></span></div>';
         if (t.kind === "merge") {
           ctrl = '<div class="ctl"><a href="' + TICKET + t.id + '" target="_blank" rel="noopener">Merge in Freshservice</a></div>';
-          body = '<div class="mg"><span class="muted">Merging away:</span> ' + esc(t.summary) + '</div><div class="mg"><span class="muted">Into</span> ' + link(t.mergeInto && t.mergeInto.id) + ": " + esc(t.mergeInto && t.mergeInto.summary) + "</div>";
+          title = "Merge into " + (t.mergeInto && t.mergeInto.id);
+          extra = '<div class="mg"><span class="muted">Merging away:</span> ' + esc(t.summary) + '</div><div class="mg"><span class="muted">Into</span> ' + link(t.mergeInto && t.mergeInto.id) + ": " + esc(t.mergeInto && t.mergeInto.summary) + "</div>";
         } else {
-          ctrl = '<div class="ctl"><select class="t" data-k="t" data-d="' + esc(tech) + '">' + opts(names, tech) + '</select><select class="p" data-k="p" data-d="' + esc(pri) + '">' + opts(pris, pri) + "</select>" + box + "</div>";
-          body = '<div class="ds">' + esc(t.summary) + "</div>";
+          ctrl = '<div class="ctl"><select class="t" data-k="t" data-d="' + esc(tech) + '">' + opts(names, tech) + '</select><select class="p" data-k="p" data-d="' + esc(pri) + '">' + opts(pris, pri) + '</select><label class="ap"><input type="checkbox" class="sel">Apply</label></div>';
+          title = t.summary;
         }
-        return '<div class="tk' + (tech === DEL ? " del" : "") + '" data-id="' + t.id + '"><div class="top"><span>' + meta + "</span>" + ctrl + "</div>" + body + (t.why ? '<div class="why">Why: ' + esc(t.why) + "</div>" : "") +
-          (t.kind !== "merge" ? '<textarea class="nt" data-k="n" data-d="' + esc(t.note) + '" rows="1" placeholder="Private note to add (optional)">' + esc(t.note) + "</textarea>" : "") + "</div>";
+        var note = t.kind === "merge" ? "" : (t.note ? "" : '<button class="addnote" data-addnote="1">+ Add note</button>') +
+          '<textarea class="nt" data-k="n" data-d="' + esc(t.note) + '" rows="' + Math.min(6, Math.max(2, String(t.note || "").split("\n").length)) + '" placeholder="Private note to add"' + (t.note ? "" : " hidden") + ">" + esc(t.note) + "</textarea>";
+        return '<div class="tk' + (tech === DEL ? " del" : "") + '" data-id="' + t.id + '"><div class="top"><div><div class="ttl"><span class="tid">' + link(t.id) + "</span>" + esc(title) + "</div>" + meta +
+          (t.why ? '<div class="why">' + esc(t.why) + "</div>" : "") + extra + note + "</div>" + ctrl + "</div></div>";
       }).join("");
-      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b>' + esc(sec.name) + ' <span class="muted cnt">(' + sec.tickets.length + ")</span></b>" +
-        '<span class="res" id="s' + i + '"></span><button data-skip="' + i + '">' + (skipped[i] ? "Unskip" : "Skip section") + '</button><button class="pri" data-send="' + i + '">Apply section</button><button class="danger" data-delsec="' + i + '">Delete selected</button><label class="ap"><input type="checkbox" class="selsec" data-selsec="' + i + '"> Tick all</label></div>' + rows + "</div>";
+      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b>' + esc(sec.name) + '</b><span class="cnt">' + sec.tickets.length + '</span><span class="res" id="s' + i + '"></span><span class="sp"></span>' +
+        '<button class="lnk" data-skip="' + i + '">' + (skipped[i] ? "Unskip" : "Skip") + '</button><button class="lnk d" data-delsec="' + i + '">Delete selected</button><label class="ap"><input type="checkbox" class="selsec" data-selsec="' + i + '">Tick all</label><button class="lnk a" data-send="' + i + '">Apply section</button></div>' +
+        '<div class="card">' + rows + "</div></div>";
     }).join("");
     refresh();
   }
@@ -354,7 +367,7 @@
   function drop(id) {
     var tk = document.querySelector('.tk[data-id="' + id + '"]'); if (!tk) return;
     var sec = tk.closest(".sec"); tk.remove();
-    if (sec) { var n = sec.querySelectorAll(".tk").length, c = sec.querySelector(".cnt"); if (c) c.textContent = "(" + n + ")"; if (!n) sec.remove(); }
+    if (sec) { var n = sec.querySelectorAll(".tk").length, c = sec.querySelector(".cnt"); if (c) c.textContent = n; if (!n) sec.remove(); }
     if (data && data.sections) { data.sections.forEach(function (s) { s.tickets = s.tickets.filter(function (t) { return String(t.id) !== String(id); }); }); set(CACHE, data); }
   }
   function mark(id, text, ok) { var res = $("r" + id); if (!res) return; res.textContent = text; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); var sb = tk.querySelector(".sel"); if (sb) sb.checked = false; } }
@@ -429,12 +442,13 @@
         rows.push({ id: id, name: byId[id] || id, o: o, p: p }); await sleep(120);
       }
       rows.sort(function (a, b) { return (b.o || 0) - (a.o || 0); });
-      var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + location.origin + '/a/ticket-dashboard" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + "</b></a>"; };
-      $("loads").innerHTML = '<h4>Open tickets <span class="muted">' + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ' <button id="reloads" title="Refresh now">↻</button></span></h4>' +
-        '<div class="un' + lvl(un || 0, 1) + '"><span>Unassigned</span><b>' + (un == null ? "?" : un) + "</b></div>" +
+      var max = Math.max.apply(null, rows.map(function (r) { return r.o || 0; }).concat([25]));
+      var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + location.origin + '/a/ticket-dashboard" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><div class="ln"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + '</b></div><div class="bar2"><i style="width:' + Math.round(100 * (r.o || 0) / max) + '%"></i></div></a>'; };
+      $("loads").innerHTML = '<h4><span>Open tickets · ' + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + '</span><button class="ghost" id="reloads" title="Refresh now">↻</button></h4>' +
+        '<div class="un' + lvl(un || 0, 1) + '"><span class="muted">Unassigned</span><b>' + (un == null ? "?" : un) + "</b></div>" +
         '<div class="grp">PH team</div>' + rows.filter(function (r) { return PH[r.id]; }).map(row).join("") +
         '<div class="grp">US team</div>' + rows.filter(function (r) { return !PH[r.id]; }).map(row).join("") +
-        '<div class="muted" style="margin-top:8px">Yellow over 20, red over 25. Updates when a run finishes, or with ↻.</div>';
+        '<div class="muted" style="margin-top:10px;font-size:11px">Yellow over 20, red over 25. Updates when a run finishes, or with ↻.</div>';
     } finally { loadBusy = false; }
   }
   function startSidebar() { sidebar(); }
@@ -452,13 +466,14 @@
       if (!ids.length) { status("Tick the tickets to delete first.", true); return; }
       pendingDel = null; apply(ids, "Delete selected");
     }
+    else if (b.dataset.addnote) { var ta = b.parentNode.querySelector("textarea.nt"); ta.hidden = false; b.remove(); ta.focus(); }
     else if (b.id === "reloads") sidebar();
     else if (b.id === "delyes") { $("confirm").innerHTML = ""; if (pendingDel) pendingDel(); }
     else if (b.id === "delno") { pendingDel = null; $("confirm").innerHTML = ""; status("Cancelled."); refresh(); }
     else if (b.id === "clearsel") { document.querySelectorAll(".sel,.selsec").forEach(function (c) { c.checked = false; }); refresh(); }
     else if (b.id === "answers") answers();
     else if (b.id === "saverules") saveRules();
-    else if (b.dataset.skip != null) { var i = +b.dataset.skip; skipped[i] = !skipped[i]; b.textContent = skipped[i] ? "Unskip" : "Skip section"; b.closest(".sec").classList.toggle("skipped", !!skipped[i]); refresh(); }
+    else if (b.dataset.skip != null) { var i = +b.dataset.skip; skipped[i] = !skipped[i]; b.textContent = skipped[i] ? "Unskip" : "Skip"; b.closest(".sec").classList.toggle("skipped", !!skipped[i]); refresh(); }
     else if (b.dataset.send != null) { var j = +b.dataset.send; if (skipped[j]) { status("That section is skipped. Unskip it first.", true); return; } apply(picks(j), data.sections[j].name); }
   });
   document.addEventListener("input", function (e) { if (e.target.closest && e.target.closest(".tk")) refresh(); });
@@ -467,7 +482,7 @@
     if (e.target.closest && e.target.closest(".tk, .sh")) refresh();
   });
 
-  $("runs").innerHTML = RUNS.map(function (r) { return '<div class="run"><b>' + esc(r[1]) + "</b><p>" + esc(r[2]) + '</p><button class="pri" data-run="' + r[0] + '">Run now</button></div>'; }).join("");
+  $("runs").innerHTML = RUNS.map(function (r) { return '<button data-run="' + r[0] + '" title="' + esc(r[2]) + '">' + esc(r[1]) + "</button>"; }).join("");
   loadAgents().then(function () {
     startSidebar();
     var c = get(CACHE);
