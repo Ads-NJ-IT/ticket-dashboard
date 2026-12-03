@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.5.0
+// @version      1.5.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -36,9 +36,9 @@
     ".head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}h1{font-size:20px;font-weight:600;margin:0}.muted{color:var(--muted);font-size:12px}" +
     "button{font:inherit;font-size:12px;color:var(--ink);background:none;border:1px solid var(--line2);border-radius:7px;padding:5px 11px;cursor:pointer}button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}" +
     "button.ghost{border-color:transparent;color:var(--muted)}button.ghost:hover{color:var(--ink);border-color:var(--line2)}" +
-    ".seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--card)}.seg button{border:0;border-right:1px solid var(--line);border-radius:0;padding:7px 14px;font-size:13px}.seg button:last-child{border-right:0}.seg button:hover{background:var(--acc-bg)}.seg button.on{background:var(--ink);color:var(--card)}" +
+    ".runs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.runs button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,box-shadow .15s,transform .15s}.runs button:hover{border-color:var(--acc);box-shadow:0 6px 18px rgba(0,0,0,.07);transform:translateY(-1px)}.runs .ic{width:30px;height:30px;border-radius:9px;background:var(--acc-bg);color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:15px;margin-bottom:4px}.runs b{font-size:15px;font-weight:600}.runs p{margin:0;font-size:12px;color:var(--muted);line-height:1.45}.runs .go{margin-top:auto;padding-top:8px;font-size:12px;font-weight:600;color:var(--acc)}.runs button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.runs button:disabled{transform:none;box-shadow:none}.runs button:disabled .go{color:var(--muted)}@media (max-width:700px){.runs{grid-template-columns:1fr}}" +
     ".status{margin:8px 0 6px;font-size:12px;color:var(--muted);min-height:18px}.status.err{color:var(--warn)}" +
-    ".sec{margin-top:22px}.sh{display:flex;gap:4px;align-items:center;margin-bottom:6px}.sh b{font-size:13px;font-weight:600;margin-right:4px}.cnt{font-size:11px;background:var(--line);color:var(--muted);border-radius:10px;padding:1px 8px}.sh .sp{flex:1}" +
+    ".sec{margin-top:30px}.sh{display:flex;gap:4px;align-items:center;margin-bottom:8px}.sh b{font-size:18px;font-weight:600;margin-right:6px;letter-spacing:-.01em}.cnt{font-size:12px;font-weight:600;background:var(--acc-bg);color:var(--acc);border-radius:10px;padding:1px 9px}.sh .sp{flex:1}" +
     ".lnk{border:0;padding:3px 7px;color:var(--muted);font-size:12px;border-radius:6px}.lnk:hover{background:var(--line);color:var(--ink)}.lnk.d{color:var(--warn)}.lnk.a{color:var(--acc);font-weight:600}" +
     ".card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}.tk{padding:11px 14px;border-top:1px solid var(--line)}.tk:first-child{border-top:0}.tk.chg{background:var(--acc-bg)}" +
     ".top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}.ttl{font-weight:600}.tid{font-size:12px;margin-right:6px;font-weight:400}.meta{font-size:12px;color:var(--muted);margin-top:1px}.why{font-size:12px;color:var(--faint);margin-top:1px}" +
@@ -60,7 +60,7 @@
   try { window.stop(); } catch (e) {}
   document.documentElement.innerHTML = '<head><meta charset="utf-8"><title>Ticket Triage</title><style>' + CSS + '</style></head>' +
     '<body><div class="layout"><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button class="ghost" id="gear">&#9881; Settings</button></div>' +
-    '<div class="panel" id="settings" hidden></div><div class="seg" id="runs"></div><div class="status" id="status"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
+    '<div class="panel" id="settings" hidden></div><div class="runs" id="runs"></div><div class="status" id="status"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
     '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button class="danger" id="delsel">Delete selected</button><button class="ghost" id="clearsel">Clear</button></div></main><aside id="loads"><h4>Open tickets</h4><div class="muted">Loading…</div></aside></div></body>';
 
   function $(id) { return document.getElementById(id); }
@@ -222,7 +222,7 @@
   /* Runs. */
   var busy = false;
   async function run(kind) {
-    if (busy) return; busy = true; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = true; b.classList.toggle("on", b.dataset.run === kind); });
+    if (busy) return; busy = true; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = true; b.classList.toggle("on", b.dataset.run === kind); var g = b.querySelector(".go"); if (g) g.innerHTML = b.dataset.run === kind ? "Running…" : "Run now &rarr;"; });
     var started = Date.now();
     skipped = {}; pendingDel = null; draw(null); $("cnt").textContent = "";
     try {
@@ -254,7 +254,7 @@
       set(CACHE, data); set(LASTRUN, Date.now()); skipped = {}; draw(data);
       status((kind === "quick" ? "Quick pass" : "Full run") + " done in " + Math.round((Date.now() - started) / 1000) + "s · " + data.summary + cost(res.usage));
     } catch (e) { status(String(e.message || e), true); }
-    finally { busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; }); sidebar(); }
+    finally { busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; var g = b.querySelector(".go"); if (g) g.innerHTML = "Run now &rarr;"; }); sidebar(); }
   }
   function cost(u) { if (!u) return ""; return " · " + Math.round((u.input_tokens + u.output_tokens) / 1000) + "k tokens"; }
 
@@ -482,7 +482,8 @@
     if (e.target.closest && e.target.closest(".tk, .sh")) refresh();
   });
 
-  $("runs").innerHTML = RUNS.map(function (r) { return '<button data-run="' + r[0] + '" title="' + esc(r[2]) + '">' + esc(r[1]) + "</button>"; }).join("");
+  var ICON = { full: "&#9654;", quick: "&#9889;", learn: "&#9998;" };
+  $("runs").innerHTML = RUNS.map(function (r) { return '<button data-run="' + r[0] + '"><span class="ic">' + ICON[r[0]] + "</span><b>" + esc(r[1]) + "</b><p>" + esc(r[2]) + '</p><span class="go">Run now &rarr;</span></button>'; }).join("");
   loadAgents().then(function () {
     startSidebar();
     var c = get(CACHE);
