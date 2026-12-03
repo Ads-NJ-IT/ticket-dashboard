@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      0.1.0
+// @version      0.2.0
 // @description  Claude's triage suggestions for unassigned tickets, with one-click apply. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -20,12 +20,12 @@
   var PRI = { Low: [1, 1], Medium: [2, 2], High: [3, 3], Urgent: [4, 3] };
 
   var SPELLS = [
-    ["Imperio", "Full run", "Goes through every unassigned Open ticket and suggests a tech and priority for each, with the reason.", true],
-    ["Impervius", "Quick pass", "Only the tickets that came in since the last run: Urgent, High, VIP, PH and deletes.", true],
-    ["Legilimens", "Learning pass", "Reviews today's assignments to learn how you route tickets, then asks about anything unclear. Changes nothing.", true],
-    ["Deletrius", "Delete tickets", "Moves the ticket numbers you type to Deleted Tickets (restorable). Runs here, right away.", false],
-    ["Piertotum Locomotor", "Apply picks", "Applies everything you set below. Assign, priority and delete happen right away; merges and notes go to Claude.", false]
+    ["Imperio", "Full run", "Goes through every unassigned Open ticket and suggests a tech and priority for each, with the reason."],
+    ["Impervius", "Quick pass since last run", "Only the tickets that came in since the last run: Urgent, High, VIP, PH and deletes."],
+    ["Legilimens", "Learning pass only", "Reviews today's assignments to learn how you route tickets, then asks about anything unclear. Changes nothing."]
   ];
+  var LABEL = { Imperio: "Full run", Impervius: "Quick pass", Legilimens: "Learning pass" };
+  function label(spell) { var k = String(spell || "").split(" ")[0]; return (LABEL[k] || spell) + (String(spell || "").indexOf("(") > 0 ? " " + spell.slice(spell.indexOf("(")) : ""); }
 
   var FORMAT = 'When done, do NOT post the list in chat. With Claude in Chrome, open any adsofnjinc.freshservice.com tab and run ' +
     'localStorage.setItem("adsTriage.v1", JSON.stringify(DATA)). DATA = {spell, at: ISO time, summary: "N in queue, N listed", ' +
@@ -51,13 +51,14 @@
     ".top{display:grid;grid-template-columns:minmax(0,1fr) 120px 92px;gap:8px;align-items:center}.top select{width:100%}.ds{margin:3px 0}.why{font-size:12px;color:var(--muted)}" +
     ".old{color:var(--amber);font-size:12px}.mg{border-left:2px solid var(--line);padding-left:8px;margin:3px 0;font-size:13px}.nt{width:100%;margin-top:5px}" +
     ".skipped .tk{opacity:.4}.res{font-size:12px;margin-left:6px}.res.ok{color:var(--ok)}.res.err{color:var(--warn)}.done{opacity:.55}.pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}" +
-    ".del{display:flex;gap:6px;margin-top:4px}.del input{flex:1;min-width:0}";
+    ".bar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--acc);border-radius:10px;padding:8px 12px;margin-top:16px}.bar[hidden]{display:none}.bar b{flex:1}button.danger{border-color:var(--warn);color:var(--warn)}.sel{margin-right:6px;vertical-align:-2px}.tk.picked{border-color:var(--acc)}";
 
   try { window.stop(); } catch (e) {}
   document.documentElement.innerHTML = '<head><meta charset="utf-8"><title>Ticket Triage</title><style>' + CSS + '</style></head>' +
     '<body><main><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div>' +
     '<div class="spells" id="spells"></div><div class="status" id="status"></div><div id="list"></div>' +
-    '<div style="display:flex;gap:10px;align-items:center;margin-top:16px"><button class="pri" id="sendall">Apply all sections</button><span class="muted" id="cnt"></span></div></main></body>';
+    '<div class="muted" id="cnt" style="margin-top:12px"></div>' +
+    '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply picks</button><button class="danger" id="delsel">Delete tickets</button><button id="clearsel">Clear</button></div></main></body>';
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -103,10 +104,7 @@
   /* Spell buttons. */
   function drawSpells() {
     $("spells").innerHTML = SPELLS.map(function (s, i) {
-      var act = s[3] ? '<button class="pri" data-run="' + i + '">Run now</button>'
-        : s[0] === "Deletrius" ? '<div class="del"><input id="delids" placeholder="163582, 163485"><button data-del="1">Delete</button></div>'
-        : '<button class="pri" data-apply="1">Apply all picks</button>';
-      return '<div class="spell"><span class="k">' + esc(s[1]) + "</span><b>" + esc(s[0]) + "</b><p>" + esc(s[2]) + "</p>" + act + "</div>";
+      return '<div class="spell"><b>' + esc(s[1]) + "</b><p>" + esc(s[2]) + '</p><button class="pri" data-run="' + i + '">Run now</button></div>';
     }).join("");
   }
   function runSpell(i) {
@@ -117,20 +115,23 @@
   }
   function showPending() {
     var p = get(PENDING), d = get(KEY);
-    if (p && (!d || Date.parse(d.at) < p.at) && Date.now() - p.at < 3600e3) status(p.spell + " opened in a Claude tab at " + new Date(p.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". Press Enter there to start it. This page fills in when Claude finishes.");
-    else if (d) status("Last run: " + d.spell + " at " + when(d.at) + (d.summary ? " · " + d.summary : ""));
-    else status("No suggestions yet. Pick a spell and click Run now.");
+    if (p && (!d || Date.parse(d.at) < p.at) && Date.now() - p.at < 3600e3) status(label(p.spell) + " opened in a Claude tab at " + new Date(p.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". Press Enter there to start it. This page fills in when Claude finishes.");
+    else if (d) status("Last run: " + label(d.spell) + " at " + when(d.at) + (d.summary ? " · " + d.summary : ""));
+    else status("No suggestions yet. Pick a run and click Run now.");
   }
-  async function deletrius() {
-    var ids = ($("delids").value.match(/\d{5,}/g) || []);
-    if (!ids.length) { status("Type one or more ticket numbers to delete.", true); return; }
+  async function deleteSelected() {
+    var ids = selected();
     var out = [];
     for (var k = 0; k < ids.length; k++) {
-      var r = await call("DELETE", "/api/_/tickets/" + ids[k]);
-      out.push(ids[k] + (r.status === 204 ? " deleted" : r.status === 405 ? " already deleted" : " failed (" + r.status + ")"));
+      var r = await call("DELETE", "/api/_/tickets/" + ids[k]), res = $("r" + ids[k]);
+      var ok = r.status === 204 || r.status === 405;
+      if (res) { res.textContent = ok ? "Deleted" : "Delete failed (" + r.status + ")"; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); tk.querySelector(".sel").checked = false; } }
+      out.push(ids[k] + (ok ? " deleted" : " failed"));
+      await new Promise(function (s) { setTimeout(s, 700); });
     }
-    status("Deletrius: " + out.join(", ")); $("delids").value = "";
+    status("Delete tickets: " + out.join(", ")); refresh();
   }
+  function selected() { return [].map.call(document.querySelectorAll(".tk:not(.done) .sel:checked"), function (c) { return c.closest(".tk").dataset.id; }); }
 
   /* The form. */
   var data = null, skipped = {};
@@ -149,7 +150,7 @@
     var pris = ["—", "Low", "Medium", "High", "Urgent"];
     host.innerHTML = (data.sections || []).map(function (sec, i) {
       var rows = (sec.tickets || []).map(function (t) {
-        var meta = link(t.id) + ' <span class="muted">· ' + esc(t.who) + " · " + when(t.created) + "</span>" + (t.age ? ' <span class="old">' + esc(t.age) + "h open</span>" : "") + '<span class="res" id="r' + t.id + '"></span>';
+        var meta = '<input type="checkbox" class="sel" aria-label="Select ' + t.id + '">' + link(t.id) + ' <span class="muted">· ' + esc(t.who) + " · " + when(t.created) + "</span>" + (t.age ? ' <span class="old">' + esc(t.age) + "h open</span>" : "") + '<span class="res" id="r' + t.id + '"></span>';
         var ag = agentFor(t.tech), tech = ag ? ag.label : "Skip", pri = t.priority || "—", ctrl, body;
         if (t.kind === "merge" || t.kind === "delete") {
           var a = t.kind === "merge" ? "merge into " + (t.mergeInto && t.mergeInto.id) : "delete";
@@ -162,15 +163,16 @@
           (t.why ? '<div class="why">Why: ' + esc(t.why) + "</div>" : "") +
           '<input class="nt" data-k="n" data-d="' + esc(t.note || "") + '" value="' + esc(t.note || "") + '" placeholder="Note to Claude, like: add a private note saying…"></div>';
       }).join("");
-      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b>' + esc(sec.name) + ' <span class="muted">(' + (sec.tickets || []).length + ")</span></b>" +
+      return '<div class="sec' + (skipped[i] ? " skipped" : "") + '" data-sec="' + i + '"><div class="sh"><b><input type="checkbox" class="selsec" data-selsec="' + i + '" aria-label="Select section">' + esc(sec.name) + ' <span class="muted">(' + (sec.tickets || []).length + ")</span></b>" +
         '<span class="res" id="s' + i + '"></span><button data-skip="' + i + '">' + (skipped[i] ? "Unskip" : "Skip section") + '</button><button class="pri" data-send="' + i + '">Apply section</button></div>' + rows + "</div>";
     }).join("");
     refresh();
   }
-  function picks(i) {
+  function picks(i, onlySel) {
     if (skipped[i]) return [];
     var out = [];
     document.querySelectorAll('[data-sec="' + i + '"] .tk:not(.done)').forEach(function (r) {
+      if (onlySel && !r.querySelector(".sel").checked) return;
       var g = function (k) { var e = r.querySelector('[data-k="' + k + '"]'); return e ? e.value.trim() : ""; };
       var p = { id: r.dataset.id, act: g("act"), tech: g("t"), pri: g("p"), note: g("n") };
       if ((p.act && p.act !== "Skip") || (p.tech && p.tech !== "Skip") || (p.pri && p.pri !== "—") || p.note) out.push(p);
@@ -183,6 +185,9 @@
     });
     var n = 0; (data && data.sections || []).forEach(function (_, i) { n += picks(i).length; });
     $("cnt").textContent = n + " tickets with a pick";
+    var sel = selected();
+    document.querySelectorAll(".tk").forEach(function (r) { r.classList.toggle("picked", r.querySelector(".sel").checked); });
+    $("bar").hidden = !sel.length; $("selcount").textContent = sel.length + " selected"; $("confirm").innerHTML = "";
   }
   async function apply(list, label) {
     if (!list.length) { status("Nothing set in " + label + ".", true); return; }
@@ -222,12 +227,19 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
     if (b.dataset.run != null) runSpell(+b.dataset.run);
-    else if (b.dataset.del) deletrius();
-    else if (b.dataset.apply || b.id === "sendall") { var all = []; (data && data.sections || []).forEach(function (_, i) { all = all.concat(picks(i)); }); apply(all, "All sections"); }
+    else if (b.id === "applysel") { var all = []; (data && data.sections || []).forEach(function (_, i) { all = all.concat(picks(i, true)); }); apply(all, "Selected tickets"); }
+    else if (b.id === "delsel") { var n = selected().length; $("confirm").innerHTML = 'Delete ' + n + ' ticket' + (n > 1 ? "s" : "") + '? <button class="danger" id="delyes">Yes, delete</button> <button id="delno">No</button>'; }
+    else if (b.id === "delyes") { $("confirm").innerHTML = ""; deleteSelected(); }
+    else if (b.id === "delno") { $("confirm").innerHTML = ""; }
+    else if (b.id === "clearsel") { document.querySelectorAll(".sel,.selsec").forEach(function (c) { c.checked = false; }); refresh(); }
     else if (b.dataset.skip != null) { var i = +b.dataset.skip; skipped[i] = !skipped[i]; b.textContent = skipped[i] ? "Unskip" : "Skip section"; b.closest(".sec").classList.toggle("skipped", !!skipped[i]); refresh(); }
     else if (b.dataset.send != null) { var j = +b.dataset.send; if (skipped[j]) { status("That section is skipped. Unskip it first.", true); return; } apply(picks(j), data.sections[j].name).then(function () { $("s" + j).textContent = "Applied"; }); }
   });
-  document.addEventListener("input", refresh); document.addEventListener("change", refresh);
+  document.addEventListener("input", refresh);
+  document.addEventListener("change", function (e) {
+    if (e.target.dataset && e.target.dataset.selsec != null) document.querySelectorAll('[data-sec="' + e.target.dataset.selsec + '"] .tk:not(.done) .sel').forEach(function (c) { c.checked = e.target.checked; });
+    refresh();
+  });
   window.addEventListener("storage", function (e) { if (e.key === KEY) { skipped = {}; draw(); } });
   window.addEventListener("focus", function () { var d = get(KEY); if (d && (!data || d.at !== data.at)) { skipped = {}; draw(); } });
 
