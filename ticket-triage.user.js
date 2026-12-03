@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.7.0
+// @version      1.7.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -51,7 +51,7 @@
     ".box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}.box h3{margin:0 0 6px;font-size:14px}.box li{margin:3px 0}.box textarea{width:100%;min-height:44px;margin-top:4px;font:inherit;font-size:12px;border:1px solid var(--line2);border-radius:7px;padding:6px;background:var(--bg);color:var(--ink)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.danger{border-color:var(--warn);color:var(--warn)}" +
     ".bar{position:sticky;bottom:12px;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line2);box-shadow:0 6px 20px rgba(0,0,0,.08);border-radius:12px;padding:8px 12px;margin-top:18px}.bar[hidden]{display:none}.bar b{flex:1;font-weight:600}" +
     ".panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px}.panel[hidden]{display:none}.panel label{display:block;margin:8px 0 3px;font-size:12px;color:var(--muted)}.panel input,.panel select{width:100%;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:6px 8px}" +
-    "aside{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;padding:2px 2px 2px 0}aside h4{margin:0 0 10px;font-size:12px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;align-items:center}aside h4 button{padding:1px 7px}" +
+    "aside{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;padding:2px 2px 2px 0}aside h4{margin:0 0 10px;font-size:12px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;align-items:center}aside h4 button{padding:1px 7px}aside h4 button.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}" +
     "aside .un{display:flex;justify-content:space-between;align-items:baseline;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:6px}aside .un b{font-size:22px;font-weight:600}aside .un.y b{color:var(--amber)}aside .un.r b{color:var(--warn)}" +
     "aside .grp{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 2px}aside .t{display:block;color:var(--ink);padding:4px 6px;border-radius:7px}aside .t:hover{background:var(--card);text-decoration:none}" +
     "aside .ln{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}aside .ln b{font-weight:600;font-variant-numeric:tabular-nums}aside .ln small{color:var(--faint);font-size:11px;font-weight:400;margin-left:3px}" +
@@ -477,24 +477,33 @@
   /* Open tickets per tech, always on the side. */
   var PH = { 16004070052: 1, 16004109455: 1, 16004401781: 1 }, loadTimer = null, loadBusy = false;
   function lvl(n, un) { var a = un ? [10, 20] : [20, 25]; return n > a[1] ? " r" : n > a[0] ? " y" : ""; }
-  async function count(q) { try { return (await fsJson("/api/v2/tickets/filter?query=" + encodeURIComponent('"' + q + '"'))).total; } catch (e) { return null; } }
+  async function count(q) {
+    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 15000);
+    try {
+      var r = await fetch("/api/v2/tickets/filter?query=" + encodeURIComponent('"' + q + '"'), { headers: { accept: "application/json" }, credentials: "same-origin", signal: c.signal });
+      if (r.status === 429) { await sleep((+r.headers.get("retry-after") || 5) * 1000); return count(q); }
+      return r.ok ? (await r.json()).total : null;
+    } catch (e) { return null; } finally { clearTimeout(tm); }
+  }
   async function sidebar() {
     if (loadBusy) return; loadBusy = true;
+    var rb = $("reloads"), h4 = document.querySelector("#loads h4 span");
+    if (rb) { rb.disabled = true; rb.classList.add("spin"); } if (h4) h4.textContent = "Open tickets · refreshing…";
     try {
-      var un = await count("agent_id:null AND status:2"), rows = [];
-      for (var k = 0; k < LOAD_IDS.length; k++) {
-        var id = LOAD_IDS[k], o = await count("agent_id:" + id + " AND status:2"), p = await count("agent_id:" + id + " AND (status:3 OR status:6)");
-        rows.push({ id: id, name: byId[id] || id, o: o, p: p }); await sleep(120);
-      }
+      var jobs = [count("agent_id:null AND status:2")];
+      LOAD_IDS.forEach(function (id) { jobs.push(count("agent_id:" + id + " AND status:2"), count("agent_id:" + id + " AND (status:3 OR status:6)")); });
+      var res = [];
+      for (var k = 0; k < jobs.length; k += 6) res = res.concat(await Promise.all(jobs.slice(k, k + 6)));
+      var un = res[0], rows = LOAD_IDS.map(function (id, n) { return { id: id, name: byId[id] || id, o: res[1 + n * 2], p: res[2 + n * 2] }; });
       rows.sort(function (a, b) { return (b.o || 0) - (a.o || 0); });
       var max = Math.max.apply(null, rows.map(function (r) { return r.o || 0; }).concat([25]));
       var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + location.origin + '/a/ticket-dashboard" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><div class="ln"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + '</b></div><div class="bar2"><i style="width:' + Math.round(100 * (r.o || 0) / max) + '%"></i></div></a>'; };
-      $("loads").innerHTML = '<h4><span>Open tickets · ' + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + '</span><button class="ghost" id="reloads" title="Refresh now">↻</button></h4>' +
+      $("loads").innerHTML = '<h4><span>Open tickets · ' + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) + '</span><button class="ghost" id="reloads" title="Refresh now">↻</button></h4>' +
         '<div class="un' + lvl(un || 0, 1) + '"><span class="muted">Unassigned</span><b>' + (un == null ? "?" : un) + "</b></div>" +
         '<div class="grp">PH team</div>' + rows.filter(function (r) { return PH[r.id]; }).map(row).join("") +
         '<div class="grp">US team</div>' + rows.filter(function (r) { return !PH[r.id]; }).map(row).join("") +
         '<div class="muted" style="margin-top:10px;font-size:11px">Yellow over 20, red over 25. Updates when a run finishes, or with ↻.</div>';
-    } finally { loadBusy = false; }
+    } finally { loadBusy = false; var rb2 = $("reloads"); if (rb2) { rb2.disabled = false; rb2.classList.remove("spin"); } }
   }
   function startSidebar() { sidebar(); }
 
