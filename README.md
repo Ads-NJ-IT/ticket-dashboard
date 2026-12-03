@@ -25,3 +25,23 @@ Each refresh reads all Open, Pending and Pending Customer Reply tickets in the M
 
 ## Updating
 Raise `@version` in the script header and push. Tampermonkey picks up the new version on its next update check (daily, or Tampermonkey > Utilities > Check for userscript updates).
+
+---
+
+# Ticket Triage
+
+A second userscript in this repo: a page where Claude's triage suggestions for unassigned tickets show up as a form, and you apply them with one click. Page: https://adsofnjinc.freshservice.com/a/ticket-triage
+
+## Install
+Same as the dashboard: open https://raw.githubusercontent.com/Ads-NJ-IT/ticket-dashboard/main/ticket-triage.user.js and click **Install**.
+
+## Using it
+- **Spell cards on top.** Imperio (full run), Impervius (new tickets only) and Legilimens (learning pass) have **Run now**: it opens a Claude chat with the spell typed in. Press Enter there. When Claude finishes, this page fills in.
+- **Deletrius** deletes the ticket numbers you type (soft delete, restorable). Runs right away.
+- **Piertotum Locomotor / Apply** applies what you picked. Each section has **Skip section** and **Apply section**; **Apply all sections** is at the bottom.
+- Every ticket shows who sent it, when, how long it's been open (working hours), Claude's summary and a **Why** line, a tech and a priority dropdown, and a notes box.
+
+## How it works
+- Claude writes its suggestions into this browser's local storage (key `adsTriage.v1`) through Claude in Chrome. Nothing is stored on the tickets, and only the browser Claude ran in shows them.
+- Assign, priority and delete are applied directly with your own Freshservice login, then read back to confirm.
+- Merges and notes can't be done from the page: they open a Claude chat with the Piertotum Locomotor lines typed in.
