@@ -30,17 +30,18 @@ Raise `@version` in the script header and push. Tampermonkey picks up the new ve
 
 # Ticket Triage
 
-A second userscript in this repo: a page where Claude's triage suggestions for unassigned tickets show up as a form, and you apply them with one click. Page: https://adsofnjinc.freshservice.com/a/ticket-triage
+A second userscript in this repo. Claude suggests a tech and priority for every unassigned ticket, right inside Freshservice, and you apply them from the same page. Page: https://adsofnjinc.freshservice.com/a/ticket-triage
 
 ## Install
-Same as the dashboard: open https://raw.githubusercontent.com/Ads-NJ-IT/ticket-dashboard/main/ticket-triage.user.js and click **Install**.
+Open https://raw.githubusercontent.com/Ads-NJ-IT/ticket-dashboard/main/ticket-triage.user.js and click **Install**. First time only: **Settings** (top right), paste the Claude API key, Save. The key is shared by everyone who uses the page.
 
 ## Using it
-- **Three runs on top:** Full run, Quick pass since last run, and Learning pass only. **Run now** opens a Claude chat with the run typed in. Press Enter there. When Claude finishes, this page fills in.
-- Every ticket shows who sent it, when, how long it's been open (working hours), Claude's summary and a **Why** line, a tech and a priority dropdown, and a notes box.
-- **Tick tickets** (or a whole section with the box next to its name) and a bar appears at the bottom with **Apply picks** and **Delete tickets** (asks to confirm; deletes are restorable). Each section also has **Skip section** and **Apply section**.
+- **Full run**: every unassigned Open ticket. **Quick pass since last run**: only new tickets, only the important ones. **Learning pass only**: reviews today's assignments, asks questions, and proposes rule updates you can add with one click. Each takes about a minute.
+- Every ticket shows who sent it, when, how long it's been open (working hours), Claude's summary and a **Why** line, a tech and a priority dropdown, and a private note box.
+- **Tick tickets** (or a whole section) and a bar appears with **Apply picks** and **Delete tickets**. Each section also has **Skip section** and **Apply section**. Merges are shown with both tickets; do the merge itself in Freshservice.
 
 ## How it works
-- Claude writes its suggestions into this browser's local storage (key `adsTriage.v1`) through Claude in Chrome. Nothing is stored on the tickets, and only the browser Claude ran in shows them.
-- Assign, priority and delete are applied directly with your own Freshservice login, then read back to confirm.
-- Merges and notes can't be done from the page: they open a Claude chat with the Piertotum Locomotor lines typed in.
+- Runs entirely in the page with your own Freshservice login: reads the queue, each ticket and its conversations, each tech's open count, and any older tickets a ticket refers to.
+- Sends that to Claude through the Anthropic API with the routing rules, and shows the answer.
+- The routing rules and the shared API key are in agents-only Freshservice articles (Solutions > AI Assignment > Triage page), not in this public repo. Edit the **Triage rules** article to change how tickets are routed.
+- Assign, priority, private notes and delete are applied with your login and read back to confirm.
