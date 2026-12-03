@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.4.0
+// @version      1.4.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -244,7 +244,7 @@
       set(CACHE, data); set(LASTRUN, Date.now()); skipped = {}; draw(data);
       status((kind === "quick" ? "Quick pass" : "Full run") + " done in " + Math.round((Date.now() - started) / 1000) + "s · " + data.summary + cost(res.usage));
     } catch (e) { status(String(e.message || e), true); }
-    finally { busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; }); }
+    finally { busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; }); sidebar(); }
   }
   function cost(u) { if (!u) return ""; return " · " + Math.round((u.input_tokens + u.output_tokens) / 1000) + "k tokens"; }
 
@@ -404,7 +404,6 @@
       await sleep(400);
     }
     status(label + ": " + ok + " of " + list.length + " applied.");
-    sidebar();
     refresh();
   }
 
@@ -422,7 +421,7 @@
   function lvl(n, un) { var a = un ? [10, 20] : [20, 25]; return n > a[1] ? " r" : n > a[0] ? " y" : ""; }
   async function count(q) { try { return (await fsJson("/api/v2/tickets/filter?query=" + encodeURIComponent('"' + q + '"'))).total; } catch (e) { return null; } }
   async function sidebar() {
-    if (loadBusy || document.hidden) return; loadBusy = true;
+    if (loadBusy) return; loadBusy = true;
     try {
       var un = await count("agent_id:null AND status:2"), rows = [];
       for (var k = 0; k < LOAD_IDS.length; k++) {
@@ -435,11 +434,10 @@
         '<div class="un' + lvl(un || 0, 1) + '"><span>Unassigned</span><b>' + (un == null ? "?" : un) + "</b></div>" +
         '<div class="grp">PH team</div>' + rows.filter(function (r) { return PH[r.id]; }).map(row).join("") +
         '<div class="grp">US team</div>' + rows.filter(function (r) { return !PH[r.id]; }).map(row).join("") +
-        '<div class="muted" style="margin-top:8px">Yellow over 20, red over 25. Updates every minute.</div>';
+        '<div class="muted" style="margin-top:8px">Yellow over 20, red over 25. Updates when a run finishes, or with ↻.</div>';
     } finally { loadBusy = false; }
   }
-  function startSidebar() { sidebar(); clearInterval(loadTimer); loadTimer = setInterval(sidebar, 60000); }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) sidebar(); });
+  function startSidebar() { sidebar(); }
 
   /* Events. */
   document.addEventListener("click", function (e) {
