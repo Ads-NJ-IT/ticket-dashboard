@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.8.2
+// @version      1.8.3
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -38,7 +38,7 @@
     "button{font:inherit;font-size:12px;color:var(--ink);background:none;border:1px solid var(--line2);border-radius:7px;padding:5px 11px;cursor:pointer}button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}" +
     "button.ghost{border-color:transparent;color:var(--muted)}button.ghost:hover{color:var(--ink);border-color:var(--line2)}" +
     ".runs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.runs button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,box-shadow .15s,transform .15s}.runs button:hover{border-color:var(--acc);box-shadow:0 6px 18px rgba(0,0,0,.07);transform:translateY(-1px)}.runs .ic{width:30px;height:30px;border-radius:9px;background:var(--acc-bg);color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:15px;margin-bottom:4px}.runs b{font-size:15px;font-weight:600}.runs p{margin:0;font-size:12px;color:var(--muted);line-height:1.45}.runs .go{margin-top:auto;padding-top:8px;font-size:12px;font-weight:600;color:var(--acc)}.runs button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.runs button:disabled{transform:none;box-shadow:none}.runs button:disabled .go{color:var(--muted)}@media (max-width:1000px){.runs{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:600px){.runs{grid-template-columns:1fr}}" +
-    ".status{margin:8px 0 6px;font-size:12px;color:var(--muted);min-height:18px}.status.err{color:var(--warn)}" +
+    ".runline{margin:12px 0 0;font-size:13px;font-weight:600;color:var(--ink)}.runline:empty{display:none}.status{margin:4px 0 6px;font-size:12px;color:var(--muted);min-height:18px}.status.err{color:var(--warn)}" +
     ".sec{margin-top:30px}.sh{display:flex;gap:4px;align-items:center;margin-bottom:8px}.sh b{font-size:18px;font-weight:600;margin-right:6px;letter-spacing:-.01em}.cnt{font-size:12px;font-weight:600;background:var(--acc-bg);color:var(--acc);border-radius:10px;padding:1px 9px}.sh .sp{flex:1}" +
     ".lnk{border:0;padding:3px 7px;color:var(--muted);font-size:12px;border-radius:6px}.lnk:hover{background:var(--line);color:var(--ink)}.lnk.d{color:var(--warn)}.lnk.a{color:var(--acc);font-weight:600}" +
     ".card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}.tk{padding:11px 14px;border-top:1px solid var(--line)}.tk:first-child{border-top:0}.tk.chg{background:var(--acc-bg)}" +
@@ -62,7 +62,7 @@
   try { window.stop(); } catch (e) {}
   document.documentElement.innerHTML = '<head><meta charset="utf-8"><title>Ticket Triage</title><style>' + CSS + '</style></head>' +
     '<body><div class="layout"><main><div class="head"><div><h1>Ticket Triage</h1><div class="muted">Claude suggests, you decide. Nothing changes until you apply it.</div></div><button class="ghost" id="gear">&#9881; Settings</button></div>' +
-    '<div class="panel" id="settings" hidden></div><div class="runs" id="runs"></div><div class="status" id="status"></div><div id="old4"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
+    '<div class="panel" id="settings" hidden></div><div class="runs" id="runs"></div><div class="runline" id="runline"></div><div class="status" id="status"></div><div id="old4"></div><div id="list"></div><div class="muted" id="cnt" style="margin-top:12px"></div>' +
     '<div class="bar" id="bar" hidden><b id="selcount"></b><span id="confirm"></span><button class="pri" id="applysel">Apply ticked</button><button class="danger" id="delsel">Delete selected</button><button class="ghost" id="clearsel">Clear</button></div></main><aside id="loads"><h4>Open tickets</h4><div class="muted">Loading…</div></aside></div></body>';
 
   function $(id) { return document.getElementById(id); }
@@ -238,7 +238,7 @@
   async function run(kind) {
     if (busy) return; busy = true; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = true; b.classList.toggle("on", b.dataset.run === kind); var g = b.querySelector(".go"); if (g) g.innerHTML = b.dataset.run === kind ? "Running…" : "Run now &rarr;"; });
     var started = Date.now();
-    skipped = {}; pendingDel = null; draw(null); $("cnt").textContent = "";
+    skipped = {}; pendingDel = null; draw(null); $("cnt").textContent = ""; $("runline").textContent = "";
     try {
       if (!settings) await loadSettings();
       if (!settings.apiKey) { $("settings").hidden = false; drawSettings(); throw new Error("Paste the Claude API key in Settings first."); }
@@ -271,9 +271,9 @@
       if (kind === "hot") { var left = 0; data.sections = data.sections.filter(function (s) { if (/left for/i.test(s.name)) { left += s.tickets.length; return false; } return true; });
         data.hidden = left; data.shown = data.pulled - left; }
       set(CACHE, data); if (kind !== "hot") set(LASTRUN, Date.now()); skipped = {}; draw(data);
-      status(runLine(data) + cost(res.usage));
+      showRun(); status(cost(res.usage).replace(/^ · /, ""));
     } catch (e) { status(String(e.message || e), true); }
-    finally { busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; var g = b.querySelector(".go"); if (g) g.innerHTML = "Run now &rarr;"; }); sidebar(); }
+    finally { if (!$("runline").textContent) showRun(); busy = false; document.querySelectorAll("[data-run]").forEach(function (b) { b.disabled = false; var g = b.querySelector(".go"); if (g) g.innerHTML = "Run now &rarr;"; }); sidebar(); }
   }
   /* Fixed section order (Motty 2026-12-03). Folds "everyone else" quick assigns into Everything else,
      moves anything over 4 working hours out of Everything else into its own section, sorts by age. */
@@ -305,6 +305,8 @@
       : (d.pulled != null ? "pulled all " + d.pulled + " unassigned tickets" : "pulled all unassigned tickets");
     return head + " · " + what + (d.old ? " · " + d.old + " open more than 4 hours" : "") + (d.secs ? " · took " + d.secs + "s" : "");
   }
+  /* The last run's line stays on the page; status messages go under it. */
+  function showRun() { var c = get(CACHE); $("runline").textContent = c && c.at ? "Last run: " + runLine(c) : ""; }
   function cost(u) { if (!u) return ""; return " · " + Math.round((u.input_tokens + u.output_tokens) / 1000) + "k tokens"; }
 
   async function learn(rules) {
@@ -427,7 +429,7 @@
     if (sec) { var n = sec.querySelectorAll(".tk").length, c = sec.querySelector(".cnt"); if (c) c.textContent = n; if (!n) sec.remove(); }
     renderOld();
     if (data && data.sections) { data.sections.forEach(function (s) { s.tickets = s.tickets.filter(function (t) { return String(t.id) !== String(id); }); }); set(CACHE, data); }
-    if (data && data.sections && !document.querySelector(".tk[data-id]")) setTimeout(function () { status("All tickets from this run are handled ✓ · " + runLine(data)); }, 50);
+    if (data && data.sections && !document.querySelector(".tk[data-id]")) setTimeout(function () { status("All tickets from this run are handled ✓"); }, 50);
   }
   function mark(id, text, ok) { var res = $("r" + id); if (!res) return; res.textContent = text; res.className = "res " + (ok ? "ok" : "err"); if (ok) { var tk = res.closest(".tk"); tk.classList.add("done"); var sb = tk.querySelector(".sel"); if (sb) sb.checked = false; } }
   var pendingDel = null;
@@ -578,7 +580,7 @@
   loadAgents().then(function () {
     startSidebar();
     var c = get(CACHE);
-    if (c && c.sections) { draw(c); stillOpen(); status(runLine(c)); }
+    if (c && c.sections) { draw(c); stillOpen(); showRun(); status(""); }
     else status("Pick a run and click Run now.");
     return loadSettings();
   }).then(function () { if (!settings.apiKey) status("First time: open Settings and paste the Claude API key."); })
