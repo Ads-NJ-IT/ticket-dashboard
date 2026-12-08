@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.8.0
+// @version      1.8.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -506,11 +506,24 @@
     var rb = $("reloads"), h4 = document.querySelector("#loads h4 span");
     if (rb) { rb.disabled = true; rb.classList.add("spin"); } if (h4) h4.textContent = "Open tickets · refreshing…";
     try {
-      var jobs = [count("agent_id:null AND status:2")];
-      LOAD_IDS.forEach(function (id) { jobs.push(count("agent_id:" + id + " AND status:2"), count("agent_id:" + id + " AND (status:3 OR status:6)")); });
-      var res = [];
-      for (var k = 0; k < jobs.length; k += 6) res = res.concat(await Promise.all(jobs.slice(k, k + 6)));
-      var un = res[0], rows = LOAD_IDS.map(function (id, n) { return { id: id, name: byId[id] || id, o: res[1 + n * 2], p: res[2 + n * 2] }; });
+      /* Live list, the same one the Freshservice website (and the Ticket Dashboard) reads: every Open,
+         Pending and Pending Customer Reply ticket in the My Team workspace, counted here per tech. */
+      var q = encodeURIComponent(JSON.stringify([
+        { condition: "status", operator: "is_in", value: ["2", "3", "6"], type: "default" },
+        { condition: "workspace_id", operator: "is", value: "2", type: "default" }]));
+      var open = {}, pend = {}, un = 0, page = 1, more = true;
+      while (more && page <= 30) {
+        var r = await fs("GET", "/api/_/tickets?per_page=100&page=" + page + "&order_by=created_at&order_type=asc&query_hash=" + q);
+        if (!r.ok) throw new Error("Freshservice answered " + r.status);
+        var j = await r.json();
+        (j.tickets || []).forEach(function (t) {
+          var a = t.responder_id || 0;
+          if (t.status === 2) { if (a) open[a] = (open[a] || 0) + 1; else un++; }
+          else if (a) pend[a] = (pend[a] || 0) + 1;
+        });
+        more = !!(j.meta && j.meta.has_next); page++;
+      }
+      var rows = LOAD_IDS.map(function (id) { return { id: id, name: byId[id] || id, o: open[id] || 0, p: pend[id] || 0 }; });
       rows.sort(function (a, b) { return (b.o || 0) - (a.o || 0); });
       var max = Math.max.apply(null, rows.map(function (r) { return r.o || 0; }).concat([25]));
       var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + location.origin + '/a/ticket-dashboard" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><div class="ln"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + '</b></div><div class="bar2"><i style="width:' + Math.round(100 * (r.o || 0) / max) + '%"></i></div></a>'; };
@@ -519,7 +532,8 @@
         '<div class="grp">PH team</div>' + rows.filter(function (r) { return PH[r.id]; }).map(row).join("") +
         '<div class="grp">US team</div>' + rows.filter(function (r) { return !PH[r.id]; }).map(row).join("") +
         '<div class="muted" style="margin-top:10px;font-size:11px">Yellow over 20, red over 25. Updates when a run finishes, or with ↻.</div>';
-    } finally { loadBusy = false; var rb2 = $("reloads"); if (rb2) { rb2.disabled = false; rb2.classList.remove("spin"); } }
+    } catch (e) { var hh = document.querySelector("#loads h4 span"); if (hh) hh.textContent = "Open tickets · couldn't refresh (" + (e.message || e) + ")"; }
+    finally { loadBusy = false; var rb2 = $("reloads"); if (rb2) { rb2.disabled = false; rb2.classList.remove("spin"); } }
   }
   function startSidebar() { sidebar(); }
 
