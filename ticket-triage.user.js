@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.8.1
+// @version      1.8.2
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -501,6 +501,11 @@
       return r.ok ? (await r.json()).total : null;
     } catch (e) { return null; } finally { clearTimeout(tm); }
   }
+  /* Freshservice's own ticket list, filtered to one tech's Open tickets ("-1" = unassigned). */
+  function fsList(id) {
+    return location.origin + "/a/tickets/view/all_tickets?order_by=created_at&order_type=desc&per_page=100&query_hash=" + encodeURIComponent(JSON.stringify([
+      { value: ["2"], condition: "status", operator: "is_in", type: "default" }, { value: [String(id)], condition: "responder_id", operator: "is_in", type: "default" }]));
+  }
   async function sidebar() {
     if (loadBusy) return; loadBusy = true;
     var rb = $("reloads"), h4 = document.querySelector("#loads h4 span");
@@ -526,9 +531,9 @@
       var rows = LOAD_IDS.map(function (id) { return { id: id, name: byId[id] || id, o: open[id] || 0, p: pend[id] || 0 }; });
       rows.sort(function (a, b) { return (b.o || 0) - (a.o || 0); });
       var max = Math.max.apply(null, rows.map(function (r) { return r.o || 0; }).concat([25]));
-      var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + location.origin + '/a/ticket-dashboard" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><div class="ln"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + '</b></div><div class="bar2"><i style="width:' + Math.round(100 * (r.o || 0) / max) + '%"></i></div></a>'; };
+      var row = function (r) { return '<a class="t' + lvl(r.o || 0) + '" href="' + fsList(r.id) + '" target="_blank" rel="noopener" title="' + esc(r.name) + ": " + r.o + " open, " + r.p + ' pending"><div class="ln"><span>' + esc(r.name) + "</span><b>" + (r.o == null ? "?" : r.o) + (r.p ? "<small>· " + r.p + "p</small>" : "") + '</b></div><div class="bar2"><i style="width:' + Math.round(100 * (r.o || 0) / max) + '%"></i></div></a>'; };
       $("loads").innerHTML = '<h4><span>Open tickets · ' + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) + '</span><button class="ghost" id="reloads" title="Refresh now">↻</button></h4>' +
-        '<div class="un' + lvl(un || 0, 1) + '"><span class="muted">Unassigned</span><b>' + (un == null ? "?" : un) + "</b></div>" +
+        '<a class="un' + lvl(un || 0, 1) + '" href="' + fsList("-1") + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><span class="muted">Unassigned</span><b>' + (un == null ? "?" : un) + "</b></a>" +
         '<div class="grp">PH team</div>' + rows.filter(function (r) { return PH[r.id]; }).map(row).join("") +
         '<div class="grp">US team</div>' + rows.filter(function (r) { return !PH[r.id]; }).map(row).join("") +
         '<div class="muted" style="margin-top:10px;font-size:11px">Yellow over 20, red over 25. Updates when a run finishes, or with ↻.</div>';
