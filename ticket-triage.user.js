@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.9.0
+// @version      1.9.1
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -282,7 +282,8 @@
         var src = byTid[t.id]; return { id: t.id, who: t.who, cur: src.priority || "", created: src.created, age: src.age_working_hours, summary: t.summary, kind: t.kind, tech: t.tech || "", priority: t.priority || "", why: t.why, mergeInto: t.kind === "merge" ? { id: t.merge_into, summary: t.merge_into_summary } : null, note: t.note || "" }; }) }; }).filter(function (s) { return s.tickets.length; });
       secs = arrange(secs);
       var missed = tickets.filter(function (t) { return !placed[t.id]; });
-      if (missed.length) secs.push({ name: "Not placed by Claude (check these)", tickets: missed.map(function (t) { return { id: t.id, who: t.requester || "", created: t.created, summary: t.subject, kind: "assign", tech: "", priority: "", why: "Claude skipped it", note: "" }; }) });
+      if (missed.length) secs.push({ name: "Not placed by Claude (check these)", tickets: missed.map(function (t) { return { id: t.id, who: t.requester || "", cur: t.priority || "", created: t.created, summary: t.subject, kind: "assign", tech: "", priority: "", why: "Claude skipped it", note: "" }; }) });
+      secs = forceUrgent(secs);
       var nOld = tickets.filter(function (t) { return t.age_working_hours > 4; }).length;
       var data = { kind: kind, at: new Date().toISOString(), since: kind === "quick" ? last : null, pulled: tickets.length, queue: queueSize, old: nOld, secs: Math.round((Date.now() - started) / 1000),
         summary: tickets.length + " pulled, " + (tickets.length - missed.length) + " placed", sections: secs };
@@ -312,6 +313,17 @@
     rest.forEach(function (t) { (workHours(t.created) > 4 ? buckets[8] : buckets[9]).tickets.push(t); });
     [8, 9].forEach(function (k) { buckets[k].tickets.sort(function (a, b) { return Date.parse(a.created) - Date.parse(b.created); }); });
     return buckets.filter(function (b) { return b.tickets.length; });
+  }
+  /* Guarantee (Motty 2026-12-14): every ticket already marked Urgent shows in the Urgent section, wherever Claude put it. */
+  function forceUrgent(secs) {
+    var urg = [];
+    secs.forEach(function (s) { s.tickets = s.tickets.filter(function (t) { if (t.cur === "Urgent") { urg.push(t); return false; } return true; }); });
+    secs = secs.filter(function (s) { return s.tickets.length; });
+    if (!urg.length) return secs;
+    var first = secs.filter(function (s) { return s.name === ORDER[0][1]; })[0];
+    if (first) { first.tickets = urg.concat(first.tickets); secs = secs.filter(function (s) { return s !== first; }); secs.unshift(first); }
+    else secs.unshift({ name: ORDER[0][1], tickets: urg });
+    return secs;
   }
   function clock(t) { return new Date(t).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }); }
   function runLine(d) {
