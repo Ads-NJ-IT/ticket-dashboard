@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ticket Triage (Freshservice)
 // @namespace    https://github.com/Ads-NJ-IT/ticket-dashboard
-// @version      1.9.1
+// @version      1.9.2
 // @description  Claude suggests a tech and priority for every unassigned ticket, right in Freshservice. Open https://adsofnjinc.freshservice.com/a/ticket-triage
 // @match        https://adsofnjinc.freshservice.com/a/ticket-triage*
 // @run-at       document-start
@@ -221,7 +221,7 @@
       id: { type: "integer" }, who: { type: "string", description: "Requester · company (add (VIP) when VIP)" }, summary: { type: "string", description: "1-2 plain sentences: what they need. Voicemails: include the transcript." },
       kind: { type: "string", enum: ["assign", "merge", "delete"] }, tech: { type: "string", description: "First name from the rules, or empty for no suggestion" },
       priority: { type: "string", enum: ["", "Low", "Medium", "High", "Urgent"] }, why: { type: "string", description: "Short reason: previous ticket and its tech, lane/strength, or load with counts" },
-      merge_into: { type: "integer" }, merge_into_summary: { type: "string" }, note: { type: "string", description: "Private note text to add to the ticket, or empty. Voicemails: Company, Callback, Issue, full Transcript." }
+      merge_into: { type: "integer", description: "For merges: the older ticket to merge into. For merges, priority means the priority to set on that ticket afterwards (High for follow-ups), or empty." }, merge_into_summary: { type: "string" }, note: { type: "string", description: "Private note text to add to the ticket, or empty. Voicemails: Company, Callback, Issue, full Transcript." }
     } } } } } } } } };
   var LEARN = { name: "learning_report", description: "Report what was learned.", input_schema: { type: "object", required: ["summary", "observations", "questions", "proposed_rules"], properties: {
     summary: { type: "string" }, observations: { type: "array", items: { type: "string" } }, questions: { type: "array", items: { type: "string" } },
@@ -405,7 +405,9 @@
         var hrs = Math.round(workHours(t.created) * 10) / 10;
         var meta = '<div class="meta">' + esc(t.who) + " · " + when(t.created) + '<span class="age' + (hrs > 4 ? "" : " ok") + '" title="Open for ' + hrs + ' working hours (Mon-Thu 9-5, Fri 9-1:30)">' + hrs + "h open</span>" + '<span class="res" id="r' + t.id + '"></span></div>';
         if (t.kind === "merge") {
-          ctrl = '<div class="ctl"><a href="' + TICKET + t.id + '" target="_blank" rel="noopener">Merge in Freshservice</a></div>';
+          var into = t.mergeInto && t.mergeInto.id;
+          ctrl = '<div class="ctl" data-merge="' + esc(into || "") + '"><span class="muted" style="font-size:12px">Into ticket priority</span><select class="p" data-k="p" data-d="' + esc(pri) + '" title="Priority to set on ' + esc(into) + ' after merging (— leaves it)">' + opts(pris, pri) + '</select>' +
+            (into ? '<label class="ap"><input type="checkbox" class="sel">Merge</label>' : '<a href="' + TICKET + t.id + '" target="_blank" rel="noopener">Merge in Freshservice</a>') + "</div>";
           title = "Merge into " + (t.mergeInto && t.mergeInto.id);
           extra = '<div class="mg"><span class="muted">Merging away:</span> ' + esc(t.summary) + '</div><div class="mg"><span class="muted">Into</span> ' + link(t.mergeInto && t.mergeInto.id) + ": " + esc(t.mergeInto && t.mergeInto.summary) + "</div>";
         } else {
@@ -436,7 +438,9 @@
     document.querySelectorAll('[data-sec="' + i + '"] .tk:not(.done)').forEach(function (r) {
       var sb = r.querySelector(".sel"); if (!sb || (onlySel && !sb.checked)) return;
       var g = function (k) { var e = r.querySelector('[data-k="' + k + '"]'); return e ? e.value.trim() : ""; };
-      var p = { id: r.dataset.id, tech: g("t"), pri: g("p"), note: g("n") };
+      var mg = r.querySelector("[data-merge]");
+      var p = { id: r.dataset.id, tech: g("t"), pri: g("p"), note: g("n"), merge: mg ? mg.dataset.merge : "" };
+      if (p.merge) { out.push(p); return; }
       if ((p.tech && p.tech !== "Skip") || (p.pri && p.pri !== "—") || p.note) out.push(p);
     });
     return out;
@@ -491,6 +495,24 @@
     for (var k = 0; k < list.length; k++) {
       var p = list[k], done = [];
       try {
+        if (p.merge) {
+          var tg = (await fsJson("/api/v2/tickets/" + p.merge)).ticket;
+          if (!tg || tg.status === 4 || tg.status === 5) throw new Error(p.merge + " is resolved or closed, can't merge into it");
+          var o = location.origin, body2 = { target: { ticket_id: +p.merge }, source: { ticket_ids: [+p.id] } };
+          var m1 = await fs("POST", "/api/_/merge_tickets/merge", body2);
+          if (!m1.ok) throw new Error("merge failed (" + m1.status + ") " + (await m1.text()).slice(0, 100));
+          var m2 = await fs("POST", "/api/_/merge_tickets/complete_merge", {
+            target: { ticket_id: +p.merge, note: "Ticket with id <a href='" + o + "/a/tickets/" + p.id + "' target='_blank' rel='noreferrer noreferrer'>" + p.id + "</a> is merged into this ticket.", is_private: true },
+            source: { ticket_ids: [+p.id], note: "This ticket is closed and merged into ticket <a href='" + o + "/a/tickets/" + p.merge + "' target='_blank' rel='noreferrer noreferrer'>" + p.merge + "</a>.", is_private: true } });
+          if (!m2.ok) throw new Error("merge didn't finish (" + m2.status + ") " + (await m2.text()).slice(0, 100));
+          var upd = {};
+          if (tg.status === 3 || tg.status === 6) upd.status = 2;
+          if (PRI[p.pri] && PRI[p.pri][0] > (tg.priority || 1)) { upd.priority = PRI[p.pri][0]; upd.urgency = PRI[p.pri][1]; }
+          if (Object.keys(upd).length) { var u2 = await fs("PUT", "/api/_/tickets/" + p.merge, upd); if (!u2.ok) throw new Error("merged, but updating " + p.merge + " failed (" + u2.status + ")"); }
+          var src2 = (await fsJson("/api/v2/tickets/" + p.id)).ticket;
+          if (src2 && src2.status !== 5) throw new Error("merge did not stick");
+          drop(p.id); ok++; await sleep(400); continue;
+        }
         if (p.tech === DEL) {
           var d = await fs("DELETE", "/api/_/tickets/" + p.id);
           if (d.status !== 204 && d.status !== 405 && !d.ok) throw new Error("delete failed (" + d.status + ") " + (await d.text()).slice(0, 100));
@@ -594,7 +616,7 @@
     else if (b.id === "applysel") { var all = []; (data && data.sections || []).forEach(function (_, i) { all = all.concat(picks(i, true)); }); apply(all, "Ticked tickets"); }
     else if (b.id === "delsel" || b.dataset.delsec != null) {
       var scope = b.dataset.delsec != null ? '[data-sec="' + b.dataset.delsec + '"] ' : "";
-      var ids = [].map.call(document.querySelectorAll(scope + ".tk:not(.done) .sel:checked"), function (c) { return { id: c.closest(".tk").dataset.id, tech: DEL }; });
+      var ids = [].filter.call(document.querySelectorAll(scope + ".tk:not(.done) .sel:checked"), function (c) { return !c.closest("[data-merge]"); }).map(function (c) { return { id: c.closest(".tk").dataset.id, tech: DEL }; });
       if (!ids.length) { status("Tick the tickets to delete first.", true); return; }
       pendingDel = null; apply(ids, "Delete selected");
     }
